@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import PortfolioView from "@/components/portfolio/portfolio-view";
 import type { DesignSettings, ProfileContent } from "@/lib/types";
 import { recordPortfolioView } from "@/lib/analytics";
-import { metadataForPortfolio } from "@/lib/public-portfolio";
+import { PortfolioJsonLd, metadataForPortfolio } from "@/lib/public-portfolio";
 
 async function getPortfolioByDomain(host: string) {
   const portfolio = await prisma.portfolio.findUnique({ where: { customDomain: host } });
@@ -37,5 +37,10 @@ export default async function CustomDomainPortfolioPage({
 
   recordPortfolioView(portfolio.id);
 
-  return <PortfolioView profile={profile} design={design} />;
+  return (
+    <>
+      <PortfolioJsonLd portfolio={portfolio} />
+      <PortfolioView profile={profile} design={design} />
+    </>
+  );
 }

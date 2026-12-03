@@ -1,90 +1,105 @@
 # Portfolio OS
 
-Turn a resume into a stunning, publishable personal portfolio website — no code required.
+Turn a resume into a polished, publishable personal portfolio website — no code required.
 
-Upload a resume (PDF/DOCX) or enter details manually → review and edit the extracted profile →
-pick a theme → customize → preview on desktop/tablet/mobile → publish to a public URL.
+Upload a resume (PDF/DOCX), paste LinkedIn text, or enter details manually → review and edit the
+extracted profile → pick a theme → customize → preview at desktop/tablet/mobile widths → publish to
+a public URL.
 
 ## Stack
 
-- **Framework:** Next.js (App Router) + TypeScript + Tailwind CSS
-- **Auth:** NextAuth (credentials provider, plus optional Google OAuth; JWT sessions)
+- **Framework:** Next.js 16 (App Router) + TypeScript + Tailwind CSS v4
+- **Auth:** NextAuth (email/password, plus optional Google OAuth; JWT sessions)
 - **Database:** SQLite via Prisma (swap `DATABASE_URL` for Postgres in production)
-- **AI:** OpenAI (optional — see fallback behavior below)
+- **AI:** OpenAI (optional — see the integration boundary below)
 - **File parsing:** `pdf-parse` (PDF), `mammoth` (DOCX)
+- **Email:** Resend (optional, for password reset)
 
 ## Getting started
 
 ```bash
 npm install
-cp .env.example .env   # fill in AUTH_SECRET (already generated for local dev) and OPENAI_API_KEY
+cp .env.example .env   # set AUTH_SECRET; everything else is optional
 npx prisma migrate dev
 npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000).
 
-## AI integration boundary
+## Environment
 
-`src/lib/ai.ts` is the single integration point for AI features (resume field extraction and
-section rewriting). If `OPENAI_API_KEY` is not set, every AI function falls back to a
-deterministic, local transformation instead of returning fake output — resume parsing falls back
-to simple regex extraction (email, phone, GitHub/LinkedIn links) and content rewriting returns the
-original text unchanged. The UI surfaces which path was used so users always know whether AI ran.
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `DATABASE_URL` | yes | Prisma connection string |
+| `AUTH_SECRET` | yes | Signs session tokens (`openssl rand -hex 32`) |
+| `APP_HOST` | yes | Your app's host, e.g. `portfolioos.com` — used for public URLs, the sitemap, and to tell your domain apart from custom domains |
+| `OPENAI_API_KEY` | no | AI resume extraction and rewriting |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | no | "Continue with Google" (redirect URI `<app-url>/api/auth/callback/google`) |
+| `RESEND_API_KEY` / `EMAIL_FROM` | no | Password-reset emails |
 
-## Project structure
+Every optional integration degrades honestly when unset — nothing pretends to succeed:
 
-- `src/app` — routes: landing page, auth, dashboard, creation wizard (`/dashboard/new`), editor
-  (`/portfolio/[id]/edit`), analytics (`/portfolio/[id]/analytics`), public portfolios
-  (`/u/[slug]` and `/sites/[host]` for custom domains), and API routes.
-- `src/components` — UI primitives, the profile form, theme picker, theme renderers
-  (`src/components/portfolio/portfolio-view.tsx`), the editor shell, and the AI assist modal
-  (`src/components/editor/ai-rewrite-button.tsx`).
-- `src/lib` — Prisma client, auth config, theme registry, shared types, resume parsing, analytics,
-  and the AI service layer.
-- `src/middleware.ts` — routes requests whose `Host` header is a visitor's custom domain to
-  `/sites/[host]`; everything else passes through untouched.
-- `prisma/schema.prisma` — `User`, `Portfolio`, `PortfolioVersion`, `UploadedFile`,
-  `PortfolioPageView`.
+- **No OpenAI key:** resume parsing falls back to regex extraction (name, email, phone, links); the
+  "Improve with AI" modal says AI isn't configured and leaves text unchanged.
+- **No Google credentials:** the Google button is hidden.
+- **No Resend key:** in development, reset links are printed to the server console; in production
+  the email can't be sent.
 
-## Google sign-in
+## Features
 
-Set `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` (OAuth client from
-[Google Cloud Console](https://console.cloud.google.com/apis/credentials), redirect URI
-`<your-app-url>/api/auth/callback/google`) to show "Continue with Google" on login/signup. Google
-users are matched to app accounts by email; leaving these unset hides the button entirely —
-nothing fakes success.
+- **Light/dark mode** for the app (Light / Dark / System toggle, applied before paint) and,
+  independently, for each portfolio. A light portfolio previews as light inside a dark editor.
+- **Four themes** — Minimal, Developer, Modern Professional, Creative — with distinct layouts and
+  typography, each in light and dark. Accent colors used as text are adjusted to meet WCAG AA
+  contrast against the active background.
+- **Editor** with live preview, autosave (skipped when nothing changed), undo/redo (⌘Z / ⇧⌘Z),
+  section reorder/hide, fonts (Inter, Poppins, Fraunces, JetBrains Mono), accent color, custom
+  sections, version history with restore, and a mobile Edit/Preview layout. Themes use container
+  queries, so the tablet/mobile preview genuinely renders the narrow layout.
+- **Publishing:** explicit confirmation, custom slugs (validated, unique, reserved words blocked),
+  copy/share link, custom domains.
+- **SEO:** per-portfolio title/description/Open Graph/canonical, schema.org `Person` JSON-LD,
+  `sitemap.xml` of published portfolios, `robots.txt`.
+- **Account:** password reset, change name/password, list and delete uploaded resumes, delete
+  account (removes portfolios, analytics, and files from disk).
+- **Analytics:** per-portfolio view counts and a 14-day chart.
 
-## AI assist in the editor
+## Security & privacy
 
-The Summary field and each Experience/Project description have an "Improve with AI" button
-(`src/components/editor/ai-rewrite-button.tsx`) that shows the proposed rewrite before anything is
-applied — nothing is overwritten silently. With no `OPENAI_API_KEY`, the modal says so and leaves
-the text unchanged rather than pretending to improve it.
-
-## Analytics
-
-Every view of a published portfolio (via `/u/[slug]` or a connected custom domain) is recorded in
-`PortfolioPageView`. The dashboard shows a view count per portfolio; `/portfolio/[id]/analytics`
-shows total views and a 14-day daily breakdown.
+- Portfolio, file, version and analytics endpoints check ownership server-side.
+- Uploads are limited to 8 MB, checked by file signature (not just the browser-reported MIME type),
+  stored outside `public/` (`/uploads`, gitignored), and never served.
+- User-entered links are sanitized on public pages: only `http(s)` and `mailto` are rendered; bare
+  domains get `https://`; `javascript:` and other schemes are dropped.
+- Password-reset tokens are random, stored only as SHA-256 hashes, single-use, and expire in 1 hour;
+  the request endpoint responds identically whether or not an account exists.
+- Rate limits: AI and import 20 / 10 min per user, uploads 10 / 10 min, signup 5 / hour per IP,
+  password reset 5–10 / 15 min per IP. The limiter is in-memory — back it with Redis if you run
+  more than one instance.
 
 ## Custom domains
 
-Enter a domain in the editor's "Domain" tab. This genuinely routes traffic — once the domain's DNS
-points at wherever this app is deployed, `src/middleware.ts` matches the incoming `Host` header
-against `Portfolio.customDomain` and serves that portfolio. There is no ownership-verification
-flow (e.g. a TXT-record challenge) yet, so anyone who can point DNS at your deployment and claim an
-unused domain string can serve a portfolio there — add verification before relying on this for
-domains you don't control.
+Connect a domain in the editor's Publish tab. Once the domain's DNS points at this deployment,
+`src/proxy.ts` matches the request's `Host` header against `Portfolio.customDomain` and serves that
+portfolio. There is no ownership-verification flow (such as a TXT-record challenge) yet, so add one
+before relying on this for domains you don't control.
 
-## Notes
+## LinkedIn import
 
-- Resumes are stored outside `public/` (`/uploads`, gitignored) and are never served directly.
-- Only a portfolio's owner can read, modify, or see analytics for it; public portfolio pages only
-  serve portfolios with `status = "published"`.
-- Themes (Minimal, Developer, Modern Professional, Creative) are distinct layouts and typographic
-  systems, not recolors of one template — see `src/components/portfolio/portfolio-view.tsx`.
-- "Import from LinkedIn" is a paste-your-profile-text (or upload LinkedIn's own "Save to PDF"
-  export) flow, not OAuth scraping — LinkedIn's API does not grant third-party apps access to a
-  member's full profile, so anything claiming to "connect your LinkedIn account" for this would be
-  fake. It reuses the same AI extraction as resume upload (`/api/import/text`).
+"From LinkedIn" in the wizard takes pasted profile text (or upload LinkedIn's own "Save to PDF"
+export as a resume). LinkedIn's API doesn't give third-party apps access to a member's full profile,
+so a "connect your LinkedIn" button would be fake.
+
+## Project structure
+
+- `src/app` — landing, auth (login, signup, forgot/reset password), dashboard, wizard
+  (`/dashboard/new`), editor (`/portfolio/[id]/edit`), analytics, settings, theme demos
+  (`/demo/[themeId]`), public portfolios (`/u/[slug]`, `/sites/[host]`), `sitemap.ts`, `robots.ts`,
+  and API routes.
+- `src/components/portfolio/portfolio-view.tsx` — the four theme renderers.
+- `src/components/editor/` — editor shell (content/design/publish/history) and the AI assist modal.
+- `src/lib/` — Prisma client, auth, themes, fonts, types and normalizers, AI service, resume
+  parsing, analytics, rate limiting, email, URL sanitizing, color contrast.
+- `src/proxy.ts` — custom-domain routing.
+- `prisma/schema.prisma` — `User`, `Portfolio`, `PortfolioVersion`, `PortfolioPageView`,
+  `UploadedFile`, `PasswordResetToken`.

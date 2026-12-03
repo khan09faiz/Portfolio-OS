@@ -61,6 +61,12 @@ export type SkillGroup = {
   skills: string[];
 };
 
+export type CustomSection = {
+  id: string;
+  title: string;
+  body: string;
+};
+
 export type SectionId =
   | "hero"
   | "about"
@@ -70,6 +76,7 @@ export type SectionId =
   | "education"
   | "research"
   | "achievements"
+  | "custom"
   | "contact";
 
 export type ProfileContent = {
@@ -88,6 +95,7 @@ export type ProfileContent = {
   education: Education[];
   publications: Publication[];
   achievements: Achievement[];
+  customSections?: CustomSection[];
 };
 
 export type DesignSettings = {
@@ -112,6 +120,7 @@ export const EMPTY_PROFILE: ProfileContent = {
   education: [],
   publications: [],
   achievements: [],
+  customSections: [],
 };
 
 export const DEFAULT_SECTION_ORDER: SectionId[] = [
@@ -123,6 +132,7 @@ export const DEFAULT_SECTION_ORDER: SectionId[] = [
   "education",
   "research",
   "achievements",
+  "custom",
   "contact",
 ];
 
@@ -136,4 +146,31 @@ export function defaultDesignSettings(themeId: string): DesignSettings {
     sectionOrder: DEFAULT_SECTION_ORDER,
     hiddenSections: [],
   };
+}
+
+/**
+ * Fill gaps in settings saved by older versions (e.g. a section added since),
+ * so every consumer can rely on a complete, well-formed object.
+ */
+export function normalizeDesign(design: Partial<DesignSettings>): DesignSettings {
+  const base = defaultDesignSettings(design.themeId ?? "minimal");
+  const order = (design.sectionOrder ?? []).filter((s) => DEFAULT_SECTION_ORDER.includes(s));
+  for (const s of DEFAULT_SECTION_ORDER) {
+    if (!order.includes(s)) {
+      const before = order.indexOf("contact");
+      if (before === -1) order.push(s);
+      else order.splice(before, 0, s);
+    }
+  }
+  return {
+    ...base,
+    ...design,
+    mode: design.mode === "dark" ? "dark" : design.mode === "light" ? "light" : base.mode,
+    sectionOrder: order,
+    hiddenSections: design.hiddenSections ?? [],
+  };
+}
+
+export function normalizeProfile(profile: Partial<ProfileContent>): ProfileContent {
+  return { ...EMPTY_PROFILE, ...profile, social: profile.social ?? {} };
 }

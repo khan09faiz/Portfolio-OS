@@ -63,7 +63,12 @@ export default function LoginForm({ googleEnabled }: { googleEnabled: boolean })
             />
           </div>
           <div>
-            <Label htmlFor="password">Password</Label>
+            <div className="flex items-baseline justify-between">
+              <Label htmlFor="password">Password</Label>
+              <Link href="/forgot-password" className="text-xs text-neutral-500 hover:text-neutral-900">
+                Forgot password?
+              </Link>
+            </div>
             <Input
               id="password"
               type="password"

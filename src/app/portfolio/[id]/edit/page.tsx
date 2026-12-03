@@ -2,6 +2,7 @@ import { redirect, notFound } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import EditorShell from "@/components/editor/editor-shell";
+import { appUrl } from "@/lib/app-url";
 import type { DesignSettings, ProfileContent } from "@/lib/types";
 
 export default async function EditPortfolioPage({
@@ -28,7 +29,7 @@ export default async function EditPortfolioPage({
       initialContent={content}
       initialDesign={design}
       initialCustomDomain={portfolio.customDomain}
-      appHost={process.env.APP_HOST || "localhost:3000"}
+      appOrigin={appUrl()}
     />
   );
 }

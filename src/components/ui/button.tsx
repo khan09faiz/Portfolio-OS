@@ -18,18 +18,27 @@ const sizes: Record<Size, string> = {
   lg: "h-12 px-6 text-base",
 };
 
+/** For links that should look like buttons — never nest a <button> inside an <a>. */
+export function buttonClass({
+  variant = "primary",
+  size = "md",
+  className,
+}: { variant?: Variant; size?: Size; className?: string } = {}) {
+  return clsx(
+    "inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-colors disabled:opacity-50 disabled:pointer-events-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-900",
+    variants[variant],
+    sizes[size],
+    className
+  );
+}
+
 export const Button = forwardRef<
   HTMLButtonElement,
   ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: Size }
 >(({ className, variant = "primary", size = "md", ...props }, ref) => (
   <button
     ref={ref}
-    className={clsx(
-      "inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-colors disabled:opacity-50 disabled:pointer-events-none",
-      variants[variant],
-      sizes[size],
-      className
-    )}
+    className={buttonClass({ variant, size, className })}
     {...props}
   />
 ));

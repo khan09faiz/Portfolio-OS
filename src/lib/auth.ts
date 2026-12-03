@@ -73,3 +73,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 });
 
 export const isGoogleAuthEnabled = googleEnabled;
+
+/** The signed-in user's id, or null. */
+export async function currentUserId(): Promise<string | null> {
+  const session = await auth();
+  return (session?.user as { id?: string } | undefined)?.id ?? null;
+}

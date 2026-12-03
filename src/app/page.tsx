@@ -1,7 +1,11 @@
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
+import { buttonClass } from "@/components/ui/button";
 import { THEMES } from "@/lib/themes";
 import ThemeToggle from "@/components/ui/theme-toggle";
+import HeroPreview from "@/components/landing/hero-preview";
+import ThemeThumbnail from "@/components/portfolio/theme-thumbnail";
+import { defaultDesignSettings } from "@/lib/types";
+import { SAMPLE_PROFILE } from "@/lib/sample-profile";
 
 const FEATURES = [
   {
@@ -60,21 +64,22 @@ export default function LandingPage() {
   return (
     <div className="flex flex-col">
       <header className="sticky top-0 z-40 border-b border-neutral-200 bg-white/80 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
-          <span className="text-lg font-semibold tracking-tight">Portfolio OS</span>
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+          <span className="whitespace-nowrap text-lg font-semibold tracking-tight">Portfolio OS</span>
           <nav className="hidden items-center gap-8 text-sm text-neutral-600 md:flex">
             <a href="#how-it-works" className="hover:text-neutral-900">How it works</a>
             <a href="#themes" className="hover:text-neutral-900">Templates</a>
             <a href="#pricing" className="hover:text-neutral-900">Pricing</a>
             <a href="#faq" className="hover:text-neutral-900">FAQ</a>
           </nav>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
             <ThemeToggle />
-            <Link href="/login" className="text-sm font-medium text-neutral-700 hover:text-neutral-900">
+            <Link href="/login" className="whitespace-nowrap text-sm font-medium text-neutral-700 hover:text-neutral-900">
               Log in
             </Link>
-            <Link href="/signup">
-              <Button size="sm">Create my portfolio</Button>
+            <Link href="/signup" className={buttonClass({ size: "sm", className: "whitespace-nowrap" })}>
+              <span className="sm:hidden">Sign up</span>
+              <span className="hidden sm:inline">Create my portfolio</span>
             </Link>
           </div>
         </div>
@@ -90,31 +95,12 @@ export default function LandingPage() {
             style, and let AI do the rest.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <Link href="/signup">
-              <Button size="lg">Create my portfolio</Button>
-            </Link>
-            <a href="#themes">
-              <Button size="lg" variant="outline">Explore templates</Button>
-            </a>
+            <Link href="/signup" className={buttonClass({ size: "lg" })}>Create my portfolio</Link>
+            <a href="#themes" className={buttonClass({ variant: "outline", size: "lg" })}>Explore templates</a>
           </div>
         </div>
 
-        <div className="rounded-2xl border border-neutral-200 bg-neutral-50 p-6 shadow-sm">
-          <div className="rounded-xl bg-white p-6 shadow-md">
-            <div className="h-3 w-24 rounded-full bg-neutral-900" />
-            <div className="mt-4 h-6 w-48 rounded bg-neutral-900" />
-            <div className="mt-2 h-3 w-64 rounded bg-neutral-200" />
-            <div className="mt-6 grid grid-cols-3 gap-3">
-              {[0, 1, 2].map((i) => (
-                <div key={i} className="h-16 rounded-lg bg-neutral-100" />
-              ))}
-            </div>
-            <div className="mt-4 space-y-2">
-              <div className="h-3 w-full rounded bg-neutral-100" />
-              <div className="h-3 w-5/6 rounded bg-neutral-100" />
-            </div>
-          </div>
-        </div>
+        <HeroPreview />
       </section>
 
       <section id="how-it-works" className="border-t border-neutral-200 bg-neutral-50 py-20">
@@ -154,20 +140,26 @@ export default function LandingPage() {
           <p className="mt-2 text-sm text-neutral-600">
             Every theme is a distinct layout and typographic system, not a recolored template.
           </p>
-          <div className="mt-10 grid grid-cols-1 gap-6 sm:grid-cols-2 md:grid-cols-4">
+          <div className="mt-10 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {THEMES.map((theme) => (
-              <div key={theme.id} className="overflow-hidden rounded-2xl border border-neutral-200 bg-white">
-                <div
-                  className="flex h-28 items-center justify-center gap-1.5"
-                  style={{ background: theme.palette[0] }}
-                >
-                  {theme.palette.map((c) => (
-                    <span key={c} className="h-3 w-3 rounded-full" style={{ background: c }} />
-                  ))}
-                </div>
+              <div
+                key={theme.id}
+                className="group relative overflow-hidden rounded-2xl border border-neutral-200 bg-white transition-shadow hover:shadow-md"
+              >
+                <ThemeThumbnail
+                  profile={SAMPLE_PROFILE}
+                  design={defaultDesignSettings(theme.id)}
+                  className="aspect-[4/3] border-b border-neutral-200"
+                />
                 <div className="p-4">
                   <h3 className="font-medium text-neutral-900">{theme.name}</h3>
                   <p className="mt-1 text-xs text-neutral-600">{theme.description}</p>
+                  <a
+                    href={`/demo/${theme.id}`}
+                    className="mt-3 inline-block text-xs font-medium text-neutral-500 after:absolute after:inset-0 group-hover:text-neutral-900"
+                  >
+                    Live demo of {theme.name} →
+                  </a>
                 </div>
               </div>
             ))}

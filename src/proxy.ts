@@ -9,7 +9,7 @@ import { NextRequest, NextResponse } from "next/server";
  * deployment — it does not perform domain ownership verification, which
  * would need its own flow (e.g. a TXT record check) before going live.
  */
-export function middleware(req: NextRequest) {
+export function proxy(req: NextRequest) {
   const host = (req.headers.get("host") || "").split(":")[0];
   const appHost = (process.env.APP_HOST || "localhost").split(":")[0];
 

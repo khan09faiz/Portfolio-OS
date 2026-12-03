@@ -34,8 +34,15 @@ export default function NewPortfolioPage() {
     const formData = new FormData();
     formData.append("file", file);
 
-    const res = await fetch("/api/upload", { method: "POST", body: formData });
-    const body = await res.json();
+    let res: Response, body: { error?: string; profile?: Partial<ProfileContent>; usedAI?: boolean };
+    try {
+      res = await fetch("/api/upload", { method: "POST", body: formData });
+      body = await res.json();
+    } catch {
+      setUploading(false);
+      setNotice("Upload failed — check your connection and try again.");
+      return;
+    }
     setUploading(false);
 
     if (!res.ok) {
@@ -55,12 +62,19 @@ export default function NewPortfolioPage() {
   async function handleLinkedinImport() {
     setImportingText(true);
     setNotice(null);
-    const res = await fetch("/api/import/text", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: linkedinText }),
-    });
-    const body = await res.json();
+    let res: Response, body: { error?: string; profile?: Partial<ProfileContent>; usedAI?: boolean };
+    try {
+      res = await fetch("/api/import/text", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: linkedinText }),
+      });
+      body = await res.json();
+    } catch {
+      setImportingText(false);
+      setNotice("Import failed — check your connection and try again.");
+      return;
+    }
     setImportingText(false);
 
     if (!res.ok) {
@@ -79,17 +93,18 @@ export default function NewPortfolioPage() {
 
   async function createPortfolio() {
     setCreating(true);
-    const res = await fetch("/api/portfolios", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title: profile.fullName || "Untitled Portfolio", themeId, content: profile }),
-    });
-    const body = await res.json();
-    setCreating(false);
-    if (res.ok) {
+    try {
+      const res = await fetch("/api/portfolios", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: profile.fullName || "Untitled Portfolio", themeId, content: profile }),
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error ?? "Could not create portfolio.");
       router.push(`/portfolio/${body.portfolio.id}/edit`);
-    } else {
-      setNotice(body.error ?? "Could not create portfolio.");
+    } catch (err) {
+      setCreating(false);
+      setNotice(err instanceof Error ? err.message : "Could not create portfolio.");
     }
   }
 
@@ -97,7 +112,7 @@ export default function NewPortfolioPage() {
     <div className="min-h-screen bg-neutral-50">
       <header className="border-b border-neutral-200 bg-white">
         <div className="mx-auto flex h-16 max-w-4xl items-center justify-between px-6">
-          <span className="text-lg font-semibold tracking-tight">Portfolio OS</span>
+          <span className="whitespace-nowrap text-lg font-semibold tracking-tight">Portfolio OS</span>
           <div className="flex items-center gap-4">
             <ThemeToggle />
             <Link href="/dashboard" className="text-sm text-neutral-500 hover:text-neutral-900">
@@ -226,9 +241,12 @@ export default function NewPortfolioPage() {
             <ProfileForm value={profile} onChange={setProfile} />
             <div className="mt-6 flex justify-between">
               <Button variant="outline" onClick={() => setStep("source")}>Back</Button>
-              <Button onClick={() => setStep("theme")} disabled={!profile.fullName}>
-                Continue
-              </Button>
+              <div className="flex items-center gap-3">
+                {!profile.fullName && <span className="text-xs text-neutral-500">Add your name to continue</span>}
+                <Button onClick={() => { setNotice(null); setStep("theme"); }} disabled={!profile.fullName}>
+                  Continue
+                </Button>
+              </div>
             </div>
           </div>
         )}
@@ -236,7 +254,10 @@ export default function NewPortfolioPage() {
         {step === "theme" && (
           <div>
             <h2 className="mb-4 text-lg font-medium text-neutral-900">Choose a theme</h2>
-            <ThemePicker value={themeId} onChange={setThemeId} />
+            <ThemePicker value={themeId} onChange={setThemeId} profile={profile} />
+            {creating === false && notice && step === "theme" && (
+              <p className="mt-4 text-sm text-red-600">{notice}</p>
+            )}
             <div className="mt-6 flex justify-between">
               <Button variant="outline" onClick={() => setStep("review")}>Back</Button>
               <Button onClick={createPortfolio} disabled={creating}>

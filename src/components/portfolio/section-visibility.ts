@@ -18,6 +18,8 @@ export function hasContent(profile: ProfileContent, section: SectionId): boolean
       return profile.publications.length > 0;
     case "achievements":
       return profile.achievements.length > 0;
+    case "custom":
+      return (profile.customSections ?? []).some((c) => c.title.trim() || c.body.trim());
     case "contact":
       return Boolean(profile.email) || Boolean(profile.social && Object.values(profile.social).some(Boolean));
     default:

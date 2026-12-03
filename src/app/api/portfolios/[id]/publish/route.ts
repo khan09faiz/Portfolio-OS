@@ -29,5 +29,15 @@ export async function POST(
         : { status: "draft" },
   });
 
+  if (action === "publish") {
+    await prisma.portfolioVersion.create({
+      data: {
+        portfolioId: id,
+        contentSnapshot: updated.content,
+        designSnapshot: updated.designSettings,
+      },
+    });
+  }
+
   return NextResponse.json({ portfolio: updated });
 }

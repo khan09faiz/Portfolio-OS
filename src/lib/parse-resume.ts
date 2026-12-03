@@ -5,7 +5,9 @@ export async function extractTextFromFile(
   fileType: string
 ): Promise<string> {
   if (fileType === "application/pdf") {
-    const pdfParse = (await import("pdf-parse")).default;
+    // The package entry runs a debug self-test that reads a missing fixture file
+    // when bundled; the library module itself is clean.
+    const pdfParse = (await import("pdf-parse/lib/pdf-parse.js")).default;
     const result = await pdfParse(buffer);
     return result.text;
   }

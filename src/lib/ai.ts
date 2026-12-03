@@ -29,7 +29,7 @@ export async function extractProfileFromText(
 {
   fullName: string, headline?: string, summary?: string, email?: string, phone?: string, location?: string,
   social?: { github?: string, linkedin?: string, website?: string, twitter?: string },
-  experience: { id: string, company: string, role: string, startDate?: string, endDate?: string, description?: string, achievements?: string[] }[],
+  experience: { id: string, company: string, role: string, employmentType?: string, startDate?: string, endDate?: string, current?: boolean, description?: string, achievements?: string[] }[],
   projects: { id: string, title: string, description?: string, technologies?: string[], githubUrl?: string, demoUrl?: string }[],
   skills: { id: string, category: string, skills: string[] }[],
   education: { id: string, institution: string, degree: string, startDate?: string, endDate?: string, achievements?: string }[],
