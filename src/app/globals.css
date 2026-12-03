@@ -1,26 +1,59 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+/*
+ * Light/dark is driven by remapping the neutral ramp (plus white/black), which
+ * every surface, border and text color in the app is built from. `.dark` on
+ * <html> flips the app UI; `.pf-light` / `.pf-dark` re-scope a portfolio to its
+ * own mode, independent of the app's, so previews render exactly as published.
+ */
+.pf-light {
+  color-scheme: light;
+  --color-white: #fff;
+  --color-black: #000;
+  --color-neutral-50: oklch(98.5% 0 none);
+  --color-neutral-100: oklch(97% 0 none);
+  --color-neutral-200: oklch(92.2% 0 none);
+  --color-neutral-300: oklch(87% 0 none);
+  --color-neutral-400: oklch(70.8% 0 none);
+  --color-neutral-500: oklch(55.6% 0 none);
+  --color-neutral-600: oklch(43.9% 0 none);
+  --color-neutral-700: oklch(37.1% 0 none);
+  --color-neutral-800: oklch(26.9% 0 none);
+  --color-neutral-900: oklch(20.5% 0 none);
+  --color-neutral-950: oklch(14.5% 0 none);
+}
+
+.dark,
+.pf-dark {
+  color-scheme: dark;
+  --color-white: #141414;
+  --color-neutral-50: #0a0a0a;
+  --color-neutral-100: #1f1f1f;
+  --color-neutral-200: #2a2a2a;
+  --color-neutral-300: #3b3b3b;
+  --color-neutral-400: #6f6f6f;
+  --color-neutral-500: #8c8c8c;
+  --color-neutral-600: #a6a6a6;
+  --color-neutral-700: #c2c2c2;
+  --color-neutral-800: #dedede;
+  --color-neutral-900: #f0f0f0;
+  --color-neutral-950: #fafafa;
+}
+
+html {
+  color-scheme: light;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-white);
+  color: var(--color-neutral-900);
+  font-family: var(--font-sans), system-ui, sans-serif;
+  transition: background-color 150ms ease, color 150ms ease;
 }

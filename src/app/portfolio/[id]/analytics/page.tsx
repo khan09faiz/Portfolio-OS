@@ -4,6 +4,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getPortfolioAnalytics } from "@/lib/analytics";
 import AnalyticsChart from "@/components/analytics/analytics-chart";
+import ThemeToggle from "@/components/ui/theme-toggle";
 
 export default async function PortfolioAnalyticsPage({
   params,
@@ -27,6 +28,7 @@ export default async function PortfolioAnalyticsPage({
             ← Dashboard
           </Link>
           <h1 className="text-lg font-semibold">{portfolio.title} — Analytics</h1>
+          <ThemeToggle className="ml-auto" />
         </div>
       </header>
 

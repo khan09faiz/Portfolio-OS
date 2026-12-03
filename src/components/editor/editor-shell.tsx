@@ -10,6 +10,7 @@ import ThemePicker from "@/components/profile/theme-picker";
 import PortfolioView from "@/components/portfolio/portfolio-view";
 import { hasContent } from "@/components/portfolio/section-visibility";
 import { getTheme } from "@/lib/themes";
+import ThemeToggle from "@/components/ui/theme-toggle";
 import type { DesignSettings, ProfileContent, SectionId } from "@/lib/types";
 
 type Snapshot = { content: ProfileContent; design: DesignSettings };
@@ -176,6 +177,7 @@ export default function EditorShell({
           />
         </div>
         <div className="flex items-center gap-2">
+          <ThemeToggle className="mr-1" />
           <span className="text-xs text-neutral-400">
             {saveState === "saving" ? "Saving…" : "Saved"}
           </span>
@@ -288,6 +290,29 @@ export default function EditorShell({
                     });
                   }}
                 />
+              </div>
+
+              <div>
+                <h3 className="mb-1 font-medium text-neutral-900">Portfolio appearance</h3>
+                <p className="mb-3 text-xs text-neutral-500">
+                  How visitors see your published site. Separate from this editor&apos;s theme.
+                </p>
+                <div className="flex gap-1 rounded-lg border border-neutral-200 p-1">
+                  {(["light", "dark"] as const).map((m) => (
+                    <button
+                      key={m}
+                      onClick={() => commit({ design: { ...design, mode: m } })}
+                      className={clsx(
+                        "flex-1 rounded-md py-1.5 text-sm font-medium capitalize",
+                        design.mode === m
+                          ? "bg-neutral-900 text-white"
+                          : "text-neutral-600 hover:bg-neutral-100"
+                      )}
+                    >
+                      {m === "light" ? "☀ Light" : "☾ Dark"}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               <div>

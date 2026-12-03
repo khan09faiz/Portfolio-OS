@@ -1,3 +1,5 @@
+import { getTheme } from "@/lib/themes";
+
 export type SocialLinks = {
   github?: string;
   linkedin?: string;
@@ -125,11 +127,12 @@ export const DEFAULT_SECTION_ORDER: SectionId[] = [
 ];
 
 export function defaultDesignSettings(themeId: string): DesignSettings {
+  const theme = getTheme(themeId);
   return {
-    themeId,
-    mode: "light",
-    accentColor: "#6366f1",
-    fontFamily: "Inter",
+    themeId: theme.id,
+    mode: theme.defaultMode,
+    accentColor: theme.defaultAccent,
+    fontFamily: theme.fontFamily,
     sectionOrder: DEFAULT_SECTION_ORDER,
     hiddenSections: [],
   };

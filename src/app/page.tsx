@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { THEMES } from "@/lib/themes";
+import ThemeToggle from "@/components/ui/theme-toggle";
 
 const FEATURES = [
   {
@@ -68,6 +69,7 @@ export default function LandingPage() {
             <a href="#faq" className="hover:text-neutral-900">FAQ</a>
           </nav>
           <div className="flex items-center gap-3">
+            <ThemeToggle />
             <Link href="/login" className="text-sm font-medium text-neutral-700 hover:text-neutral-900">
               Log in
             </Link>

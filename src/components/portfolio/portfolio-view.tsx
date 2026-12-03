@@ -1,5 +1,7 @@
+import clsx from "clsx";
 import type { DesignSettings, ProfileContent, SectionId } from "@/lib/types";
 import { visibleSections } from "./section-visibility";
+import { readableAccent } from "@/lib/color";
 
 export default function PortfolioView({
   profile,
@@ -9,17 +11,29 @@ export default function PortfolioView({
   design: DesignSettings;
 }) {
   const sections = visibleSections(profile, design.sectionOrder, design.hiddenSections);
+  const props = { profile, design, sections };
 
+  let layout: React.ReactNode;
   switch (design.themeId) {
     case "developer":
-      return <DeveloperLayout profile={profile} design={design} sections={sections} />;
+      layout = <DeveloperLayout {...props} />;
+      break;
     case "modern-professional":
-      return <ProfessionalLayout profile={profile} design={design} sections={sections} />;
+      layout = <ProfessionalLayout {...props} />;
+      break;
     case "creative":
-      return <CreativeLayout profile={profile} design={design} sections={sections} />;
+      layout = <CreativeLayout {...props} />;
+      break;
     default:
-      return <MinimalLayout profile={profile} design={design} sections={sections} />;
+      layout = <MinimalLayout {...props} />;
   }
+
+  // Scope the portfolio to its own light/dark mode, independent of the app UI's.
+  return (
+    <div className={clsx(design.mode === "dark" ? "pf-dark" : "pf-light", "min-h-full bg-white text-neutral-900")}>
+      {layout}
+    </div>
+  );
 }
 
 type LayoutProps = { profile: ProfileContent; design: DesignSettings; sections: SectionId[] };
@@ -46,7 +60,7 @@ function SocialLinks({ profile, className = "" }: { profile: ProfileContent; cla
 
 /* ---------------- Minimal ---------------- */
 function MinimalLayout({ profile, design, sections }: LayoutProps) {
-  const accent = design.accentColor;
+  const accent = readableAccent(design.accentColor, design.mode);
   return (
     <div className="mx-auto max-w-2xl px-6 py-20 font-sans text-neutral-900">
       {sections.includes("hero") && (
@@ -152,35 +166,43 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 /* ---------------- Developer ---------------- */
+const DEV_PALETTES = {
+  dark: { "--dev-bg": "#0d1117", "--dev-fg": "#c9d1d9", "--dev-muted": "#8b949e", "--dev-border": "#30363d", "--dev-heading": "#ffffff" },
+  light: { "--dev-bg": "#ffffff", "--dev-fg": "#1f2328", "--dev-muted": "#59636e", "--dev-border": "#d1d9e0", "--dev-heading": "#1f2328" },
+} as const;
+
 function DeveloperLayout({ profile, design, sections }: LayoutProps) {
-  const accent = design.accentColor;
+  const accent = readableAccent(design.accentColor, design.mode);
   return (
-    <div className="min-h-screen bg-[#0d1117] px-6 py-16 font-mono text-[#c9d1d9]">
+    <div
+      className="min-h-screen bg-[var(--dev-bg)] px-6 py-16 font-mono text-[var(--dev-fg)]"
+      style={DEV_PALETTES[design.mode === "dark" ? "dark" : "light"] as React.CSSProperties}
+    >
       <div className="mx-auto max-w-3xl">
         {sections.includes("hero") && (
-          <header className="mb-14 border-b border-[#30363d] pb-8">
+          <header className="mb-14 border-b border-[var(--dev-border)] pb-8">
             <p className="text-sm" style={{ color: accent }}>~/{profile.fullName?.toLowerCase().replace(/\s+/g, "-")}</p>
-            <h1 className="mt-2 text-3xl font-bold text-white">{profile.fullName}</h1>
-            {profile.headline && <p className="mt-2 text-[#8b949e]">{"// "}{profile.headline}</p>}
+            <h1 className="mt-2 text-3xl font-bold text-[var(--dev-heading)]">{profile.fullName}</h1>
+            {profile.headline && <p className="mt-2 text-[var(--dev-muted)]">{"// "}{profile.headline}</p>}
             <SocialLinks profile={profile} className="mt-4 flex gap-4 text-sm" />
           </header>
         )}
         {sections.includes("about") && (
           <DevSection title="about.md" accent={accent}>
-            <p className="leading-relaxed text-[#c9d1d9]">{profile.summary}</p>
+            <p className="leading-relaxed text-[var(--dev-fg)]">{profile.summary}</p>
           </DevSection>
         )}
         {sections.includes("projects") && (
           <DevSection title="projects/" accent={accent}>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               {profile.projects.map((p) => (
-                <div key={p.id} className="rounded-lg border border-[#30363d] p-4">
-                  <h3 className="font-semibold text-white">{p.title}</h3>
-                  {p.description && <p className="mt-1 text-sm text-[#8b949e]">{p.description}</p>}
+                <div key={p.id} className="rounded-lg border border-[var(--dev-border)] p-4">
+                  <h3 className="font-semibold text-[var(--dev-heading)]">{p.title}</h3>
+                  {p.description && <p className="mt-1 text-sm text-[var(--dev-muted)]">{p.description}</p>}
                   {p.technologies && (
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {p.technologies.map((t) => (
-                        <span key={t} className="rounded-full border border-[#30363d] px-2 py-0.5 text-xs" style={{ color: accent }}>{t}</span>
+                        <span key={t} className="rounded-full border border-[var(--dev-border)] px-2 py-0.5 text-xs" style={{ color: accent }}>{t}</span>
                       ))}
                     </div>
                   )}
@@ -198,9 +220,9 @@ function DeveloperLayout({ profile, design, sections }: LayoutProps) {
             <div className="space-y-5">
               {profile.experience.map((e) => (
                 <div key={e.id}>
-                  <h3 className="font-semibold text-white">{e.role} @ {e.company}</h3>
-                  <p className="text-xs text-[#8b949e]">{e.startDate} — {e.endDate ?? "Present"}</p>
-                  {e.description && <p className="mt-1 text-sm text-[#c9d1d9]">{e.description}</p>}
+                  <h3 className="font-semibold text-[var(--dev-heading)]">{e.role} @ {e.company}</h3>
+                  <p className="text-xs text-[var(--dev-muted)]">{e.startDate} — {e.endDate ?? "Present"}</p>
+                  {e.description && <p className="mt-1 text-sm text-[var(--dev-fg)]">{e.description}</p>}
                 </div>
               ))}
             </div>
@@ -256,7 +278,7 @@ function DevSection({ title, accent, children }: { title: string; accent: string
 
 /* ---------------- Modern Professional ---------------- */
 function ProfessionalLayout({ profile, design, sections }: LayoutProps) {
-  const accent = design.accentColor;
+  const accent = readableAccent(design.accentColor, design.mode);
   return (
     <div className="min-h-screen bg-white font-sans text-neutral-900">
       <div className="mx-auto grid max-w-5xl grid-cols-1 gap-10 px-6 py-16 md:grid-cols-[280px_1fr]">
@@ -370,13 +392,14 @@ function ProSection({ title, accent, children }: { title: string; accent: string
 /* ---------------- Creative ---------------- */
 function CreativeLayout({ profile, design, sections }: LayoutProps) {
   const accent = design.accentColor;
+  const dark = design.mode === "dark";
   return (
-    <div className="min-h-screen bg-[#fffaf0] font-sans text-neutral-900">
+    <div className="min-h-screen font-sans text-neutral-900" style={{ background: dark ? "#16130e" : "#fffaf0" }}>
       {sections.includes("hero") && (
         <header className="px-6 py-24 text-center" style={{ background: accent }}>
-          <h1 className="text-5xl font-extrabold text-white">{profile.fullName}</h1>
-          {profile.headline && <p className="mt-3 text-xl text-white/90">{profile.headline}</p>}
-          <SocialLinks profile={profile} className="mt-6 flex justify-center gap-5 text-sm font-medium text-white" />
+          <h1 className="text-5xl font-extrabold text-[#fff]">{profile.fullName}</h1>
+          {profile.headline && <p className="mt-3 text-xl text-[#fff]/90">{profile.headline}</p>}
+          <SocialLinks profile={profile} className="mt-6 flex justify-center gap-5 text-sm font-medium text-[#fff]" />
         </header>
       )}
       <div className="mx-auto max-w-4xl px-6 py-16">
@@ -392,7 +415,7 @@ function CreativeLayout({ profile, design, sections }: LayoutProps) {
                 <div
                   key={p.id}
                   className="rounded-3xl p-6 shadow-sm"
-                  style={{ background: i % 2 === 0 ? "#ffe3e2" : "#d5f5f0" }}
+                  style={{ background: dark ? (i % 2 === 0 ? "#3b1f1e" : "#12302c") : i % 2 === 0 ? "#ffe3e2" : "#d5f5f0" }}
                 >
                   <h3 className="text-xl font-bold">{p.title}</h3>
                   {p.description && <p className="mt-2 text-sm text-neutral-700">{p.description}</p>}
@@ -417,7 +440,7 @@ function CreativeLayout({ profile, design, sections }: LayoutProps) {
           <CreativeSection title="Skills">
             <div className="flex flex-wrap gap-2">
               {profile.skills.flatMap((s) => s.skills).map((s) => (
-                <span key={s} className="rounded-full px-4 py-1.5 text-sm font-medium text-white" style={{ background: accent }}>{s}</span>
+                <span key={s} className="rounded-full px-4 py-1.5 text-sm font-medium text-[#fff]" style={{ background: accent }}>{s}</span>
               ))}
             </div>
           </CreativeSection>

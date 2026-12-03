@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { getTheme } from "@/lib/themes";
 import DashboardActions from "@/components/dashboard/dashboard-actions";
+import ThemeToggle from "@/components/ui/theme-toggle";
 
 export default async function DashboardPage() {
   const session = await auth();
@@ -23,16 +24,19 @@ export default async function DashboardPage() {
       <header className="border-b border-neutral-200 bg-white">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
           <span className="text-lg font-semibold tracking-tight">Portfolio OS</span>
-          <form
-            action={async () => {
-              "use server";
-              await signOut({ redirectTo: "/" });
-            }}
-          >
-            <Button variant="ghost" size="sm" type="submit">
-              Log out
-            </Button>
-          </form>
+          <div className="flex items-center gap-3">
+            <ThemeToggle />
+            <form
+              action={async () => {
+                "use server";
+                await signOut({ redirectTo: "/" });
+              }}
+            >
+              <Button variant="ghost" size="sm" type="submit">
+                Log out
+              </Button>
+            </form>
+          </div>
         </div>
       </header>
 
@@ -80,7 +84,7 @@ export default async function DashboardPage() {
                         className={
                           "rounded-full px-2 py-0.5 text-xs font-medium " +
                           (p.status === "published"
-                            ? "bg-green-100 text-green-700"
+                            ? "bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-400"
                             : "bg-neutral-100 text-neutral-600")
                         }
                       >

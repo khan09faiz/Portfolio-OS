@@ -8,6 +8,7 @@ import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/input";
 import ProfileForm from "@/components/profile/profile-form";
 import ThemePicker from "@/components/profile/theme-picker";
+import ThemeToggle from "@/components/ui/theme-toggle";
 import { EMPTY_PROFILE, type ProfileContent } from "@/lib/types";
 
 type Step = "source" | "review" | "theme";
@@ -97,9 +98,12 @@ export default function NewPortfolioPage() {
       <header className="border-b border-neutral-200 bg-white">
         <div className="mx-auto flex h-16 max-w-4xl items-center justify-between px-6">
           <span className="text-lg font-semibold tracking-tight">Portfolio OS</span>
-          <Link href="/dashboard" className="text-sm text-neutral-500 hover:text-neutral-900">
-            Cancel
-          </Link>
+          <div className="flex items-center gap-4">
+            <ThemeToggle />
+            <Link href="/dashboard" className="text-sm text-neutral-500 hover:text-neutral-900">
+              Cancel
+            </Link>
+          </div>
         </div>
       </header>
 
@@ -215,7 +219,7 @@ export default function NewPortfolioPage() {
         {step === "review" && (
           <div>
             {notice && (
-              <p className="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">
+              <p className="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
                 {notice}
               </p>
             )}

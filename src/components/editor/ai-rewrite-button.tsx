@@ -65,7 +65,7 @@ export default function AiRewriteButton({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="text-xs font-medium text-indigo-600 underline-offset-2 hover:underline"
+        className="text-xs font-medium text-indigo-600 underline-offset-2 hover:underline dark:text-indigo-400"
       >
         ✨ {label}
       </button>
@@ -118,7 +118,7 @@ export default function AiRewriteButton({
             ) : (
               <>
                 {!usedAI && (
-                  <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                  <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
                     AI isn&apos;t configured for this app, so nothing was changed. Add an
                     OPENAI_API_KEY to enable rewriting.
                   </p>
@@ -126,7 +126,7 @@ export default function AiRewriteButton({
                 <p className="mt-4 text-xs font-medium uppercase tracking-wide text-neutral-400">
                   Proposed text
                 </p>
-                <p className="mt-1 max-h-48 overflow-y-auto rounded-lg border border-indigo-200 bg-indigo-50 p-3 text-sm text-neutral-800">
+                <p className="mt-1 max-h-48 overflow-y-auto rounded-lg border border-indigo-200 bg-indigo-50 p-3 text-sm text-neutral-800 dark:border-indigo-900 dark:bg-indigo-950/50">
                   {proposed}
                 </p>
                 <div className="mt-5 flex justify-end gap-2">
