@@ -1,0 +1,58 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String   @id @default(cuid())
+  name          String?
+  email         String   @unique
+  passwordHash  String?
+  createdAt     DateTime @default(now())
+
+  portfolios    Portfolio[]
+  uploadedFiles UploadedFile[]
+}
+
+model Portfolio {
+  id             String    @id @default(cuid())
+  userId         String
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title          String    @default("Untitled Portfolio")
+  slug           String    @unique
+  status         String    @default("draft") // draft | published
+  themeId        String    @default("minimal")
+  content        String    @default("{}") // JSON string: ProfileContent
+  designSettings String    @default("{}") // JSON string: DesignSettings
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  publishedAt    DateTime?
+
+  versions       PortfolioVersion[]
+  uploadedFiles  UploadedFile[]
+}
+
+model PortfolioVersion {
+  id              String    @id @default(cuid())
+  portfolioId     String
+  portfolio       Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  contentSnapshot String
+  designSnapshot  String
+  createdAt       DateTime  @default(now())
+}
+
+model UploadedFile {
+  id          String     @id @default(cuid())
+  userId      String
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  portfolioId String?
+  portfolio   Portfolio? @relation(fields: [portfolioId], references: [id], onDelete: SetNull)
+  fileName    String
+  fileType    String
+  storagePath String
+  createdAt   DateTime   @default(now())
+}
