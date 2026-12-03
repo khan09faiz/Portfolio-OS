@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Input, Label, Textarea } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import AiRewriteButton from "@/components/editor/ai-rewrite-button";
 import type {
   Achievement,
   Education,
@@ -59,7 +60,14 @@ export default function ProfileForm({
           </div>
         </div>
         <div className="mt-4">
-          <Label>Summary</Label>
+          <div className="mb-1.5 flex items-center justify-between">
+            <span className="text-xs font-medium text-neutral-600">Summary</span>
+            <AiRewriteButton
+              text={value.summary ?? ""}
+              onApply={(next) => set("summary", next)}
+              label="Improve my introduction"
+            />
+          </div>
           <Textarea
             rows={3}
             value={value.summary ?? ""}
@@ -92,12 +100,20 @@ export default function ProfileForm({
             <Input placeholder="Role" value={item.role} onChange={(e) => update({ role: e.target.value })} />
             <Input placeholder="Start date" value={item.startDate ?? ""} onChange={(e) => update({ startDate: e.target.value })} />
             <Input placeholder="End date" value={item.endDate ?? ""} onChange={(e) => update({ endDate: e.target.value })} />
-            <Textarea
-              className="sm:col-span-2"
-              placeholder="Description"
-              value={item.description ?? ""}
-              onChange={(e) => update({ description: e.target.value })}
-            />
+            <div className="sm:col-span-2">
+              <div className="mb-1.5 flex items-center justify-end">
+                <AiRewriteButton
+                  text={item.description ?? ""}
+                  onApply={(next) => update({ description: next })}
+                  label="Improve this description"
+                />
+              </div>
+              <Textarea
+                placeholder="Description"
+                value={item.description ?? ""}
+                onChange={(e) => update({ description: e.target.value })}
+              />
+            </div>
           </div>
         )}
       />
@@ -117,12 +133,20 @@ export default function ProfileForm({
             />
             <Input placeholder="GitHub URL" value={item.githubUrl ?? ""} onChange={(e) => update({ githubUrl: e.target.value })} />
             <Input placeholder="Demo URL" value={item.demoUrl ?? ""} onChange={(e) => update({ demoUrl: e.target.value })} />
-            <Textarea
-              className="sm:col-span-2"
-              placeholder="Description"
-              value={item.description ?? ""}
-              onChange={(e) => update({ description: e.target.value })}
-            />
+            <div className="sm:col-span-2">
+              <div className="mb-1.5 flex items-center justify-end">
+                <AiRewriteButton
+                  text={item.description ?? ""}
+                  onApply={(next) => update({ description: next })}
+                  label="Improve this description"
+                />
+              </div>
+              <Textarea
+                placeholder="Description"
+                value={item.description ?? ""}
+                onChange={(e) => update({ description: e.target.value })}
+              />
+            </div>
           </div>
         )}
       />

@@ -34,6 +34,8 @@ export default function EditorShell({
   initialStatus,
   initialContent,
   initialDesign,
+  initialCustomDomain,
+  appHost,
 }: {
   portfolioId: string;
   initialTitle: string;
@@ -41,28 +43,30 @@ export default function EditorShell({
   initialStatus: string;
   initialContent: ProfileContent;
   initialDesign: DesignSettings;
+  initialCustomDomain: string | null;
+  appHost: string;
 }) {
   const [title, setTitle] = useState(initialTitle);
   const [content, setContent] = useState(initialContent);
   const [design, setDesign] = useState(initialDesign);
   const [status, setStatus] = useState(initialStatus);
   const [slug] = useState(initialSlug);
-  const [tab, setTab] = useState<"content" | "design">("content");
+  const [customDomain, setCustomDomain] = useState(initialCustomDomain ?? "");
+  const [domainError, setDomainError] = useState<string | null>(null);
+  const [tab, setTab] = useState<"content" | "design" | "domain">("content");
   const [device, setDevice] = useState<Device>("desktop");
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("saved");
   const [publishing, setPublishing] = useState(false);
 
-  const past = useRef<Snapshot[]>([]);
-  const future = useRef<Snapshot[]>([]);
-  const skipHistory = useRef(false);
+  const [past, setPast] = useState<Snapshot[]>([]);
+  const [future, setFuture] = useState<Snapshot[]>([]);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const commit = useCallback(
     (next: Partial<Snapshot>) => {
-      if (!skipHistory.current) {
-        past.current = [...past.current, { content, design }].slice(-30);
-        future.current = [];
-      }
+      setPast((p) => [...p, { content, design }].slice(-30));
+      setFuture([]);
+      setSaveState("saving");
       if (next.content) setContent(next.content);
       if (next.design) setDesign(next.design);
     },
@@ -70,23 +74,23 @@ export default function EditorShell({
   );
 
   function undo() {
-    const prev = past.current.pop();
-    if (!prev) return;
-    future.current = [{ content, design }, ...future.current];
-    skipHistory.current = true;
+    if (past.length === 0) return;
+    const prev = past[past.length - 1];
+    setPast((p) => p.slice(0, -1));
+    setFuture((f) => [{ content, design }, ...f]);
+    setSaveState("saving");
     setContent(prev.content);
     setDesign(prev.design);
-    skipHistory.current = false;
   }
 
   function redo() {
-    const next = future.current.shift();
-    if (!next) return;
-    past.current = [...past.current, { content, design }];
-    skipHistory.current = true;
+    if (future.length === 0) return;
+    const next = future[0];
+    setFuture((f) => f.slice(1));
+    setPast((p) => [...p, { content, design }]);
+    setSaveState("saving");
     setContent(next.content);
     setDesign(next.design);
-    skipHistory.current = false;
   }
 
   function resetToThemeDefaults() {
@@ -101,23 +105,28 @@ export default function EditorShell({
     });
   }
 
-  // Autosave, debounced.
+  // Autosave, debounced. Dirty state is set at the point of mutation
+  // (commit/undo/redo/title/domain handlers), not here.
   useEffect(() => {
     if (saveTimer.current) clearTimeout(saveTimer.current);
-    setSaveState("saving");
     saveTimer.current = setTimeout(async () => {
-      await fetch(`/api/portfolios/${portfolioId}`, {
+      const res = await fetch(`/api/portfolios/${portfolioId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, content, designSettings: design }),
+        body: JSON.stringify({ title, content, designSettings: design, customDomain }),
       });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        setDomainError(body.error ?? null);
+      } else {
+        setDomainError(null);
+      }
       setSaveState("saved");
     }, 900);
     return () => {
       if (saveTimer.current) clearTimeout(saveTimer.current);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [title, content, design, portfolioId]);
+  }, [title, content, design, customDomain, portfolioId]);
 
   async function togglePublish() {
     setPublishing(true);
@@ -161,7 +170,7 @@ export default function EditorShell({
             className="h-8 w-56"
             value={title}
             onChange={(e) => {
-              skipHistory.current = true;
+              setSaveState("saving");
               setTitle(e.target.value);
             }}
           />
@@ -170,10 +179,10 @@ export default function EditorShell({
           <span className="text-xs text-neutral-400">
             {saveState === "saving" ? "Saving…" : "Saved"}
           </span>
-          <Button size="sm" variant="ghost" onClick={undo} disabled={past.current.length === 0}>
+          <Button size="sm" variant="ghost" onClick={undo} disabled={past.length === 0}>
             Undo
           </Button>
-          <Button size="sm" variant="ghost" onClick={redo} disabled={future.current.length === 0}>
+          <Button size="sm" variant="ghost" onClick={redo} disabled={future.length === 0}>
             Redo
           </Button>
           <div className="mx-2 flex gap-1 rounded-lg border border-neutral-200 p-1">
@@ -208,7 +217,7 @@ export default function EditorShell({
       <div className="flex flex-1 overflow-hidden">
         <div className="w-[420px] overflow-y-auto border-r border-neutral-200 bg-white p-6">
           <div className="mb-6 flex gap-1 rounded-lg border border-neutral-200 p-1">
-            {(["content", "design"] as const).map((t) => (
+            {(["content", "design", "domain"] as const).map((t) => (
               <button
                 key={t}
                 onClick={() => setTab(t)}
@@ -222,9 +231,45 @@ export default function EditorShell({
             ))}
           </div>
 
-          {tab === "content" ? (
+          {tab === "content" && (
             <ProfileForm value={content} onChange={(next) => commit({ content: next })} />
-          ) : (
+          )}
+
+          {tab === "domain" && (
+            <div className="space-y-6">
+              <div>
+                <h3 className="mb-2 font-medium text-neutral-900">Public URL</h3>
+                <p className="rounded-lg bg-neutral-50 px-3 py-2 text-sm text-neutral-700">
+                  {appHost}{publicUrl}
+                </p>
+              </div>
+              <div>
+                <h3 className="mb-2 font-medium text-neutral-900">Custom domain</h3>
+                <p className="mb-3 text-sm text-neutral-600">
+                  Point your domain&apos;s DNS at this deployment (a CNAME or A record to where
+                  Portfolio OS is hosted), then enter it here. We don&apos;t yet verify domain
+                  ownership — once DNS resolves to this app, requests for that host will serve
+                  this portfolio automatically.
+                </p>
+                <Input
+                  placeholder="yourname.com"
+                  value={customDomain}
+                  onChange={(e) => {
+                    setSaveState("saving");
+                    setCustomDomain(e.target.value);
+                  }}
+                />
+                {domainError && <p className="mt-2 text-sm text-red-600">{domainError}</p>}
+                {customDomain && !domainError && (
+                  <p className="mt-2 text-xs text-neutral-500">
+                    Will be live at this domain once DNS points here and the portfolio is published.
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+
+          {tab === "design" && (
             <div className="space-y-6">
               <div>
                 <h3 className="mb-3 font-medium text-neutral-900">Theme</h3>

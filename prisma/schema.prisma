@@ -24,6 +24,7 @@ model Portfolio {
   user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   title          String    @default("Untitled Portfolio")
   slug           String    @unique
+  customDomain   String?   @unique
   status         String    @default("draft") // draft | published
   themeId        String    @default("minimal")
   content        String    @default("{}") // JSON string: ProfileContent
@@ -34,6 +35,7 @@ model Portfolio {
 
   versions       PortfolioVersion[]
   uploadedFiles  UploadedFile[]
+  views          PortfolioPageView[]
 }
 
 model PortfolioVersion {
@@ -43,6 +45,15 @@ model PortfolioVersion {
   contentSnapshot String
   designSnapshot  String
   createdAt       DateTime  @default(now())
+}
+
+model PortfolioPageView {
+  id          String    @id @default(cuid())
+  portfolioId String
+  portfolio   Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+
+  @@index([portfolioId, createdAt])
 }
 
 model UploadedFile {

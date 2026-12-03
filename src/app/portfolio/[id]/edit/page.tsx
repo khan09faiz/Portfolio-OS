@@ -27,6 +27,8 @@ export default async function EditPortfolioPage({
       initialStatus={portfolio.status}
       initialContent={content}
       initialDesign={design}
+      initialCustomDomain={portfolio.customDomain}
+      appHost={process.env.APP_HOST || "localhost:3000"}
     />
   );
 }

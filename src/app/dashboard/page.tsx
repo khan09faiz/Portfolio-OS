@@ -15,6 +15,7 @@ export default async function DashboardPage() {
   const portfolios = await prisma.portfolio.findMany({
     where: { userId },
     orderBy: { updatedAt: "desc" },
+    include: { _count: { select: { views: true } } },
   });
 
   return (
@@ -86,7 +87,9 @@ export default async function DashboardPage() {
                         {p.status}
                       </span>
                     </div>
-                    <p className="mt-1 text-xs text-neutral-500">{theme.name} theme</p>
+                    <p className="mt-1 text-xs text-neutral-500">
+                      {theme.name} theme · {p._count.views} view{p._count.views === 1 ? "" : "s"}
+                    </p>
                     <div className="mt-4 flex flex-wrap gap-2">
                       <Link href={`/portfolio/${p.id}/edit`}>
                         <Button size="sm" variant="outline">Edit</Button>
@@ -96,6 +99,9 @@ export default async function DashboardPage() {
                           <Button size="sm" variant="outline">View</Button>
                         </Link>
                       )}
+                      <Link href={`/portfolio/${p.id}/analytics`}>
+                        <Button size="sm" variant="outline">Analytics</Button>
+                      </Link>
                     </div>
                     <div className="mt-auto pt-4">
                       <DashboardActions portfolioId={p.id} />

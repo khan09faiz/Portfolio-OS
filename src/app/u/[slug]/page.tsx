@@ -3,6 +3,8 @@ import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
 import PortfolioView from "@/components/portfolio/portfolio-view";
 import type { DesignSettings, ProfileContent } from "@/lib/types";
+import { recordPortfolioView } from "@/lib/analytics";
+import { metadataForPortfolio } from "@/lib/public-portfolio";
 
 async function getPublishedPortfolio(slug: string) {
   const portfolio = await prisma.portfolio.findUnique({ where: { slug } });
@@ -18,17 +20,7 @@ export async function generateMetadata({
   const { slug } = await params;
   const portfolio = await getPublishedPortfolio(slug);
   if (!portfolio) return {};
-
-  const profile = JSON.parse(portfolio.content) as ProfileContent;
-  const title = `${profile.fullName} — ${profile.headline ?? "Portfolio"}`;
-  const description = profile.summary?.slice(0, 160) || `${profile.fullName}'s portfolio.`;
-
-  return {
-    title,
-    description,
-    openGraph: { title, description, type: "profile" },
-    twitter: { card: "summary", title, description },
-  };
+  return metadataForPortfolio(portfolio);
 }
 
 export default async function PublicPortfolioPage({
@@ -42,6 +34,8 @@ export default async function PublicPortfolioPage({
 
   const profile = JSON.parse(portfolio.content) as ProfileContent;
   const design = JSON.parse(portfolio.designSettings) as DesignSettings;
+
+  recordPortfolioView(portfolio.id);
 
   return <PortfolioView profile={profile} design={design} />;
 }

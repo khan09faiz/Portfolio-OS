@@ -5,22 +5,27 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Textarea } from "@/components/ui/input";
 import ProfileForm from "@/components/profile/profile-form";
 import ThemePicker from "@/components/profile/theme-picker";
 import { EMPTY_PROFILE, type ProfileContent } from "@/lib/types";
 
 type Step = "source" | "review" | "theme";
+type SourceMode = "upload" | "linkedin";
 
 export default function NewPortfolioPage() {
   const router = useRouter();
   const fileInput = useRef<HTMLInputElement>(null);
   const [step, setStep] = useState<Step>("source");
+  const [sourceMode, setSourceMode] = useState<SourceMode>("upload");
   const [profile, setProfile] = useState<ProfileContent>(EMPTY_PROFILE);
   const [themeId, setThemeId] = useState("minimal");
   const [uploading, setUploading] = useState(false);
   const [creating, setCreating] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
+  const [linkedinText, setLinkedinText] = useState("");
+  const [importingText, setImportingText] = useState(false);
 
   async function handleFile(file: File) {
     setUploading(true);
@@ -34,6 +39,31 @@ export default function NewPortfolioPage() {
 
     if (!res.ok) {
       setNotice(body.error ?? "Could not process that file.");
+      return;
+    }
+
+    setProfile({ ...EMPTY_PROFILE, ...body.profile });
+    setNotice(
+      body.usedAI
+        ? "Extracted your details with AI. Review and correct anything below."
+        : "AI extraction isn't configured, so we pulled what we could (name, email, links). Please fill in the rest manually."
+    );
+    setStep("review");
+  }
+
+  async function handleLinkedinImport() {
+    setImportingText(true);
+    setNotice(null);
+    const res = await fetch("/api/import/text", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: linkedinText }),
+    });
+    const body = await res.json();
+    setImportingText(false);
+
+    if (!res.ok) {
+      setNotice(body.error ?? "Could not process that text.");
       return;
     }
 
@@ -84,49 +114,102 @@ export default function NewPortfolioPage() {
         </div>
 
         {step === "source" && (
-          <Card
-            className={
-              "flex flex-col items-center justify-center gap-4 p-16 text-center transition-colors " +
-              (dragOver ? "border-neutral-900 bg-neutral-50" : "")
-            }
-            onDragOver={(e) => {
-              e.preventDefault();
-              setDragOver(true);
-            }}
-            onDragLeave={() => setDragOver(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setDragOver(false);
-              const file = e.dataTransfer.files?.[0];
-              if (file) handleFile(file);
-            }}
-          >
-            <h2 className="text-lg font-medium text-neutral-900">Upload your resume</h2>
-            <p className="max-w-sm text-sm text-neutral-600">
-              Drag and drop a PDF or DOCX resume, or choose a file. We&apos;ll extract your
-              details automatically — you can always edit them next.
-            </p>
-            <input
-              ref={fileInput}
-              type="file"
-              accept=".pdf,.docx"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) handleFile(file);
-              }}
-            />
-            <Button onClick={() => fileInput.current?.click()} disabled={uploading}>
-              {uploading ? "Processing…" : "Choose file"}
-            </Button>
-            {notice && <p className="text-sm text-red-600">{notice}</p>}
-            <button
-              className="text-sm text-neutral-500 underline-offset-2 hover:underline"
-              onClick={() => setStep("review")}
-            >
-              Or enter my details manually
-            </button>
-          </Card>
+          <div>
+            <div className="mb-4 flex gap-1 rounded-lg border border-neutral-200 bg-white p-1">
+              {(["upload", "linkedin"] as SourceMode[]).map((m) => (
+                <button
+                  key={m}
+                  onClick={() => setSourceMode(m)}
+                  className={
+                    "flex-1 rounded-md py-1.5 text-sm font-medium " +
+                    (sourceMode === m
+                      ? "bg-neutral-900 text-white"
+                      : "text-neutral-600 hover:bg-neutral-100")
+                  }
+                >
+                  {m === "upload" ? "Upload resume" : "From LinkedIn"}
+                </button>
+              ))}
+            </div>
+
+            {sourceMode === "upload" && (
+              <Card
+                className={
+                  "flex flex-col items-center justify-center gap-4 p-16 text-center transition-colors " +
+                  (dragOver ? "border-neutral-900 bg-neutral-50" : "")
+                }
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDragOver(true);
+                }}
+                onDragLeave={() => setDragOver(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDragOver(false);
+                  const file = e.dataTransfer.files?.[0];
+                  if (file) handleFile(file);
+                }}
+              >
+                <h2 className="text-lg font-medium text-neutral-900">Upload your resume</h2>
+                <p className="max-w-sm text-sm text-neutral-600">
+                  Drag and drop a PDF or DOCX resume, or choose a file. We&apos;ll extract your
+                  details automatically — you can always edit them next.
+                </p>
+                <input
+                  ref={fileInput}
+                  type="file"
+                  accept=".pdf,.docx"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) handleFile(file);
+                  }}
+                />
+                <Button onClick={() => fileInput.current?.click()} disabled={uploading}>
+                  {uploading ? "Processing…" : "Choose file"}
+                </Button>
+                {notice && <p className="text-sm text-red-600">{notice}</p>}
+                <button
+                  className="text-sm text-neutral-500 underline-offset-2 hover:underline"
+                  onClick={() => setStep("review")}
+                >
+                  Or enter my details manually
+                </button>
+              </Card>
+            )}
+
+            {sourceMode === "linkedin" && (
+              <Card className="p-8">
+                <h2 className="text-lg font-medium text-neutral-900">Import from LinkedIn</h2>
+                <p className="mt-2 text-sm text-neutral-600">
+                  LinkedIn doesn&apos;t let apps like this one pull your profile automatically.
+                  The reliable way in: open your LinkedIn profile → <strong>More</strong> →{" "}
+                  <strong>Save to PDF</strong>, then upload that PDF on the{" "}
+                  <button
+                    className="underline"
+                    onClick={() => setSourceMode("upload")}
+                  >
+                    Upload resume
+                  </button>{" "}
+                  tab. Or paste your profile&apos;s text below (select-all on your profile page,
+                  copy, paste here) and we&apos;ll extract it the same way.
+                </p>
+                <Textarea
+                  className="mt-4"
+                  rows={8}
+                  placeholder="Paste your LinkedIn profile text here…"
+                  value={linkedinText}
+                  onChange={(e) => setLinkedinText(e.target.value)}
+                />
+                {notice && <p className="mt-2 text-sm text-red-600">{notice}</p>}
+                <div className="mt-4 flex justify-end">
+                  <Button onClick={handleLinkedinImport} disabled={importingText || !linkedinText.trim()}>
+                    {importingText ? "Processing…" : "Extract my details"}
+                  </Button>
+                </div>
+              </Card>
+            )}
+          </div>
         )}
 
         {step === "review" && (

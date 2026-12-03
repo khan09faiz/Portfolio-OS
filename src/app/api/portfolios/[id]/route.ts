@@ -1,6 +1,15 @@
 import { NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+
+function normalizeDomain(input: string): string {
+  return input
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, "")
+    .replace(/\/.*$/, "");
+}
 
 async function requireOwnedPortfolio(id: string, userId: string) {
   const portfolio = await prisma.portfolio.findUnique({ where: { id } });
@@ -46,8 +55,23 @@ export async function PATCH(
   if (body.content !== undefined) data.content = JSON.stringify(body.content);
   if (body.designSettings !== undefined)
     data.designSettings = JSON.stringify(body.designSettings);
+  if (typeof body.customDomain === "string") {
+    const normalized = normalizeDomain(body.customDomain);
+    data.customDomain = normalized ? normalized : null;
+  }
 
-  const portfolio = await prisma.portfolio.update({ where: { id }, data });
+  let portfolio;
+  try {
+    portfolio = await prisma.portfolio.update({ where: { id }, data });
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+      return NextResponse.json(
+        { error: "That domain is already connected to another portfolio." },
+        { status: 409 }
+      );
+    }
+    throw err;
+  }
 
   // Keep a lightweight version history (last snapshot per save).
   await prisma.portfolioVersion.create({

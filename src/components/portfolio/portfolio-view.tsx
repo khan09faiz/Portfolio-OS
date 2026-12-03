@@ -161,7 +161,7 @@ function DeveloperLayout({ profile, design, sections }: LayoutProps) {
           <header className="mb-14 border-b border-[#30363d] pb-8">
             <p className="text-sm" style={{ color: accent }}>~/{profile.fullName?.toLowerCase().replace(/\s+/g, "-")}</p>
             <h1 className="mt-2 text-3xl font-bold text-white">{profile.fullName}</h1>
-            {profile.headline && <p className="mt-2 text-[#8b949e]">// {profile.headline}</p>}
+            {profile.headline && <p className="mt-2 text-[#8b949e]">{"// "}{profile.headline}</p>}
             <SocialLinks profile={profile} className="mt-4 flex gap-4 text-sm" />
           </header>
         )}
