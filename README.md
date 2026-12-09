@@ -33,6 +33,7 @@ Open [http://localhost:3000](http://localhost:3000).
 | `DATABASE_URL` | yes | Prisma connection string |
 | `AUTH_SECRET` | yes | Signs session tokens (`openssl rand -hex 32`) |
 | `APP_HOST` | yes | Your app's host, e.g. `portfolioos.com` — used for public URLs, the sitemap, and to tell your domain apart from custom domains |
+| `AUTH_TRUST_HOST` | self-hosting | Set to `true` when running `next start` outside Vercel, or every sign-in fails with Auth.js's `UntrustedHost` error |
 | `OPENAI_API_KEY` | no | AI resume extraction and rewriting |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | no | "Continue with Google" (redirect URI `<app-url>/api/auth/callback/google`) |
 | `RESEND_API_KEY` / `EMAIL_FROM` | no | Password-reset emails |
