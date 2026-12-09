@@ -69,10 +69,15 @@ model PortfolioVersion {
 }
 
 model PortfolioPageView {
-  id          String    @id @default(cuid())
-  portfolioId String
-  portfolio   Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
-  createdAt   DateTime  @default(now())
+  id           String    @id @default(cuid())
+  portfolioId  String
+  portfolio    Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  createdAt    DateTime  @default(now())
+  // Daily-rotating, per-portfolio hash for counting unique visitors; never an IP.
+  visitorHash  String?
+  referrerHost String? // e.g. "linkedin.com"; null for direct visits
+  device       String? // desktop | mobile | tablet
+  country      String? // ISO 3166 alpha-2, when the host platform provides it
 
   @@index([portfolioId, createdAt])
 }

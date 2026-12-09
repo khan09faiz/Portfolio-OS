@@ -66,7 +66,10 @@ Every optional integration degrades honestly when unset — nothing pretends to 
   `sitemap.xml` of published portfolios, `robots.txt`.
 - **Account:** password reset, change name/password, list and delete uploaded resumes, delete
   account (removes portfolios, analytics, and files from disk).
-- **Analytics:** per-portfolio view counts and a 14-day chart.
+- **Analytics:** views and unique visitors per day (14-day chart with a table view), top
+  referrers, devices and — where the host provides it (Vercel, Cloudflare) — countries. The
+  owner's own visits, bots, link-preview fetchers and prefetches aren't counted. Visitors are
+  counted with a daily-rotating, per-portfolio hash; IP addresses and user agents are never stored.
 
 ## Security & privacy
 

@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
-import { recordPortfolioView } from "@/lib/analytics";
+import { trackPortfolioView } from "@/lib/analytics";
 import { PublicPortfolio, metadataForPortfolio } from "@/lib/public-portfolio";
 
 async function getPortfolioByDomain(host: string) {
@@ -30,7 +30,7 @@ export default async function CustomDomainPortfolioPage({
   const portfolio = await getPortfolioByDomain(host);
   if (!portfolio) notFound();
 
-  recordPortfolioView(portfolio.id);
+  await trackPortfolioView(portfolio);
 
   return <PublicPortfolio portfolio={portfolio} />;
 }
