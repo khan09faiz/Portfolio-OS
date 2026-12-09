@@ -35,7 +35,12 @@ model Portfolio {
   user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   title          String    @default("Untitled Portfolio")
   slug           String    @unique
-  customDomain   String?   @unique
+  customDomain   String?   @unique // a verified domain that serves this portfolio
+  // A domain the owner asked to connect, waiting on a DNS TXT check. Not unique:
+  // several accounts may claim a domain, and whoever proves DNS control gets it.
+  pendingDomain           String?
+  domainVerificationToken String?
+  domainVerifiedAt        DateTime?
   status         String    @default("draft") // draft | published
   themeId        String    @default("minimal")
   content        String    @default("{}") // JSON string: ProfileContent (the working draft)

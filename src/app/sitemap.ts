@@ -6,7 +6,8 @@ export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const published = await prisma.portfolio.findMany({
-    where: { status: "published" },
+    // Portfolios on a verified custom domain are canonical there, not on this host.
+    where: { status: "published", customDomain: null },
     select: { slug: true, publishedAt: true, updatedAt: true },
   });
 

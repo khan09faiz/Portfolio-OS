@@ -61,7 +61,7 @@ Every optional integration degrades honestly when unset — nothing pretends to 
   keep seeing the last published version until you click **Publish changes**. The editor flags
   unpublished changes (as does the dashboard), lets you preview the draft or the live site, and can
   discard changes back to the live version. Plus explicit confirmation, custom slugs (validated,
-  unique, reserved words blocked), copy/share link, and custom domains.
+  unique, reserved words blocked), copy/share link, and custom domains verified by DNS TXT record.
 - **SEO:** per-portfolio title/description/Open Graph/canonical, schema.org `Person` JSON-LD,
   `sitemap.xml` of published portfolios, `robots.txt`.
 - **Account:** password reset, change name/password, list and delete uploaded resumes, delete
@@ -70,7 +70,8 @@ Every optional integration degrades honestly when unset — nothing pretends to 
 
 ## Security & privacy
 
-- Portfolio, file, version and analytics endpoints check ownership server-side.
+- Portfolio, file, version, domain and analytics endpoints check ownership server-side.
+- Custom domains are only served after a DNS TXT check proves the owner controls them.
 - Uploads are limited to 8 MB, checked by file signature (not just the browser-reported MIME type),
   stored outside `public/` (`/uploads`, gitignored), and never served.
 - User-entered links are sanitized on public pages: only `http(s)` and `mailto` are rendered; bare
@@ -78,15 +79,26 @@ Every optional integration degrades honestly when unset — nothing pretends to 
 - Password-reset tokens are random, stored only as SHA-256 hashes, single-use, and expire in 1 hour;
   the request endpoint responds identically whether or not an account exists.
 - Rate limits: AI and import 20 / 10 min per user, uploads 10 / 10 min, signup 5 / hour per IP,
-  password reset 5–10 / 15 min per IP. The limiter is in-memory — back it with Redis if you run
-  more than one instance.
+  password reset 5–10 / 15 min per IP, domain verification 10 / 10 min per user. The limiter is
+  in-memory — back it with Redis if you run more than one instance.
 
 ## Custom domains
 
-Connect a domain in the editor's Publish tab. Once the domain's DNS points at this deployment,
-`src/proxy.ts` matches the request's `Host` header against `Portfolio.customDomain` and serves that
-portfolio. There is no ownership-verification flow (such as a TXT-record challenge) yet, so add one
-before relying on this for domains you don't control.
+Connect a domain in the editor's Publish tab. Ownership is proven with DNS, as on most hosts:
+
+1. Enter the domain. It's saved as *pending* with a random token, and nothing is served yet.
+2. Point it at your deployment (CNAME to `APP_HOST`, or an A/ALIAS record for a root domain) and
+   add the TXT record the editor shows: `_portfolio-os.<domain>` → `portfolio-os-verify=<token>`.
+3. Click **Verify**. The server looks the record up and, if it matches, connects the domain.
+
+`src/proxy.ts` rewrites requests for other hosts to `/sites/[host]`, which only serves domains that
+have been verified. Pending claims aren't unique, so nobody can squat a domain: several accounts may
+claim one, and whoever proves DNS control gets it (taking it over from a previous holder if
+needed). A connected domain keeps serving while you verify a replacement. Verified domains become
+the portfolio's canonical URL and are left out of the app's sitemap.
+
+Domains connected before verification existed are moved back to pending by the migration and need
+the TXT record once.
 
 ## LinkedIn import
 

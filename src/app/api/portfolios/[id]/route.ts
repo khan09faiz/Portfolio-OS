@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { isValidDomain, normalizeDomain, validateSlug } from "@/lib/portfolio-validation";
+import { validateSlug } from "@/lib/portfolio-validation";
 import { editableFields } from "@/lib/portfolio-input";
 
 async function requireOwnedPortfolio(id: string, userId: string) {
@@ -47,13 +47,7 @@ export async function PATCH(
   const data: Record<string, unknown> = { ...fields.data };
 
   if (typeof body.themeId === "string") data.themeId = body.themeId;
-  if (typeof body.customDomain === "string") {
-    const normalized = normalizeDomain(body.customDomain);
-    if (normalized && !isValidDomain(normalized)) {
-      return NextResponse.json({ error: "That doesn't look like a domain (e.g. yourname.com)." }, { status: 400 });
-    }
-    data.customDomain = normalized ? normalized : null;
-  }
+  // Custom domains go through /api/portfolios/[id]/domain, which requires DNS verification.
   if (typeof body.slug === "string") {
     const slug = body.slug.trim().toLowerCase();
     const error = validateSlug(slug);
@@ -67,14 +61,9 @@ export async function PATCH(
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
       const target = String(err.meta?.target ?? "");
-      return NextResponse.json(
-        {
-          error: target.includes("slug")
-            ? "That URL is already taken. Try another."
-            : "That domain is already connected to another portfolio.",
-        },
-        { status: 409 }
-      );
+      if (target.includes("slug")) {
+        return NextResponse.json({ error: "That URL is already taken. Try another." }, { status: 409 });
+      }
     }
     throw err;
   }

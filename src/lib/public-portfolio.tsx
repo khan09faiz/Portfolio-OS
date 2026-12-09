@@ -7,12 +7,17 @@ import { liveSnapshot } from "@/lib/snapshot";
 
 // Everything on this page reads the published snapshot, never the draft.
 
+/** The portfolio's canonical address: its verified custom domain if it has one. */
+export function publicUrl(portfolio: Pick<Portfolio, "slug" | "customDomain">): string {
+  return portfolio.customDomain ? `https://${portfolio.customDomain}` : appUrl(`/u/${portfolio.slug}`);
+}
+
 export function metadataForPortfolio(portfolio: Portfolio): Metadata {
   const { profile } = liveSnapshot(portfolio);
   const name = profile.fullName || portfolio.title;
   const title = profile.headline ? `${name} — ${profile.headline}` : name;
   const description = profile.summary?.slice(0, 160) || `${name}'s portfolio.`;
-  const url = appUrl(`/u/${portfolio.slug}`);
+  const url = publicUrl(portfolio);
   const image = safeHref(profile.photoUrl);
 
   return {
@@ -36,7 +41,7 @@ function PortfolioJsonLd({ portfolio }: { portfolio: Portfolio }) {
     name: profile.fullName,
     jobTitle: profile.headline || undefined,
     description: profile.summary || undefined,
-    url: appUrl(`/u/${portfolio.slug}`),
+    url: publicUrl(portfolio),
     image: safeHref(profile.photoUrl),
     address: profile.location || undefined,
     sameAs: sameAs.length ? sameAs : undefined,

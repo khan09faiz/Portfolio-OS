@@ -13,6 +13,8 @@ import { getTheme } from "@/lib/themes";
 import { FONT_OPTIONS } from "@/lib/font-options";
 import ThemeToggle from "@/components/ui/theme-toggle";
 import { snapshotKey } from "@/lib/snapshot";
+import DomainSettings from "@/components/editor/domain-settings";
+import type { DomainState } from "@/lib/domain-verification";
 import {
   normalizeDesign,
   normalizeProfile,
@@ -53,7 +55,7 @@ export default function EditorShell({
   initialStatus,
   initialContent,
   initialDesign,
-  initialCustomDomain,
+  initialDomain,
   initialLive,
   appOrigin,
 }: {
@@ -63,7 +65,7 @@ export default function EditorShell({
   initialStatus: string;
   initialContent: ProfileContent;
   initialDesign: DesignSettings;
-  initialCustomDomain: string | null;
+  initialDomain: DomainState;
   /** The published snapshot visitors see, or null when not published. */
   initialLive: Snapshot | null;
   appOrigin: string;
@@ -538,7 +540,7 @@ export default function EditorShell({
               onDiscard={discardChanges}
               slug={slug}
               onSlugSaved={setSlug}
-              initialCustomDomain={initialCustomDomain}
+              initialDomain={initialDomain}
               appOrigin={appOrigin}
             />
           )}
@@ -604,7 +606,7 @@ function PublishPanel({
   onDiscard,
   slug: savedSlug,
   onSlugSaved,
-  initialCustomDomain,
+  initialDomain,
   appOrigin,
 }: {
   portfolioId: string;
@@ -615,36 +617,28 @@ function PublishPanel({
   onDiscard: () => void;
   slug: string;
   onSlugSaved: (slug: string) => void;
-  initialCustomDomain: string | null;
+  initialDomain: DomainState;
   appOrigin: string;
 }) {
   const [slug, setSlug] = useState(savedSlug);
-  const [domain, setDomain] = useState(initialCustomDomain ?? "");
-  const [savedDomain, setSavedDomain] = useState(initialCustomDomain ?? "");
-  const [message, setMessage] = useState<{ field: "slug" | "domain"; ok: boolean; text: string } | null>(null);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const url = `${appOrigin}/u/${savedSlug}`;
 
-  async function save(field: "slug" | "domain") {
-    const body = field === "slug" ? { slug } : { customDomain: domain };
+  async function saveSlug() {
     const res = await fetch(`/api/portfolios/${portfolioId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+      body: JSON.stringify({ slug }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      setMessage({ field, ok: false, text: data.error ?? "Couldn't save." });
+      setMessage({ ok: false, text: data.error ?? "Couldn't save." });
       return;
     }
-    if (field === "slug") {
-      onSlugSaved(data.portfolio.slug);
-      setSlug(data.portfolio.slug);
-    } else {
-      setSavedDomain(data.portfolio.customDomain ?? "");
-      setDomain(data.portfolio.customDomain ?? "");
-    }
-    setMessage({ field, ok: true, text: "Saved." });
+    onSlugSaved(data.portfolio.slug);
+    setSlug(data.portfolio.slug);
+    setMessage({ ok: true, text: "Saved." });
   }
 
   async function copy() {
@@ -661,10 +655,6 @@ function PublishPanel({
     }
   }
 
-  const msg = (field: "slug" | "domain") =>
-    message?.field === field ? (
-      <p className={clsx("mt-2 text-sm", message.ok ? "text-green-700 dark:text-green-400" : "text-red-600")}>{message.text}</p>
-    ) : null;
 
   const published = status === "published";
 
@@ -723,28 +713,16 @@ function PublishPanel({
             value={slug}
             onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-"))}
           />
-          <Button size="sm" onClick={() => save("slug")} disabled={slug === savedSlug || !slug}>
+          <Button size="sm" onClick={saveSlug} disabled={slug === savedSlug || !slug}>
             Save
           </Button>
         </div>
-        {msg("slug")}
+        {message && (
+          <p className={clsx("mt-2 text-sm", message.ok ? "text-green-700 dark:text-green-400" : "text-red-600")}>{message.text}</p>
+        )}
       </div>
 
-      <div>
-        <h3 className="mb-1 font-medium text-neutral-900">Custom domain</h3>
-        <p className="mb-3 text-xs text-neutral-500">
-          Point your domain&apos;s DNS (CNAME or A record) at wherever Portfolio OS is hosted, then
-          connect it here. Domain ownership isn&apos;t verified yet — see the README before relying
-          on this.
-        </p>
-        <div className="flex items-center gap-2">
-          <Input aria-label="Custom domain" placeholder="yourname.com" value={domain} onChange={(e) => setDomain(e.target.value)} />
-          <Button size="sm" onClick={() => save("domain")} disabled={domain === savedDomain}>
-            {domain || !savedDomain ? "Connect" : "Remove"}
-          </Button>
-        </div>
-        {msg("domain")}
-      </div>
+      <DomainSettings portfolioId={portfolioId} initial={initialDomain} appHost={new URL(appOrigin).hostname} />
 
       {published && (
         <div className="border-t border-neutral-200 pt-6">

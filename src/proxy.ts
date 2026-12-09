@@ -1,25 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isAppHost } from "@/lib/hosts";
 
 /**
  * Routes requests whose Host header is a visitor's own custom domain to the
  * custom-domain renderer. Everything else (the app's own domain, localhost,
  * preview deployments) passes through untouched.
  *
- * This makes custom domains actually work once DNS points at this
- * deployment — it does not perform domain ownership verification, which
- * would need its own flow (e.g. a TXT record check) before going live.
+ * The renderer only serves domains whose ownership has been verified with a
+ * DNS TXT record (see src/lib/domain-verification.ts); unverified or unknown
+ * hosts get a 404.
  */
 export function proxy(req: NextRequest) {
-  const host = (req.headers.get("host") || "").split(":")[0];
-  const appHost = (process.env.APP_HOST || "localhost").split(":")[0];
+  const host = (req.headers.get("host") || "").split(":")[0].toLowerCase();
 
-  const isAppHost =
-    host === appHost ||
-    host === `www.${appHost}` ||
-    host.endsWith(".vercel.app") ||
-    host === "localhost";
-
-  if (isAppHost || req.nextUrl.pathname.startsWith("/sites/")) {
+  if (isAppHost(host) || req.nextUrl.pathname.startsWith("/sites/")) {
     return NextResponse.next();
   }
 
