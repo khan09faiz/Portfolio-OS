@@ -52,12 +52,15 @@ Every optional integration degrades honestly when unset — nothing pretends to 
 - **Four themes** — Minimal, Developer, Modern Professional, Creative — with distinct layouts and
   typography, each in light and dark. Accent colors used as text are adjusted to meet WCAG AA
   contrast against the active background.
-- **Editor** with live preview, autosave (skipped when nothing changed), undo/redo (⌘Z / ⇧⌘Z),
+- **Editor** with live preview, autosave of the draft (skipped when nothing changed), undo/redo (⌘Z / ⇧⌘Z),
   section reorder/hide, fonts (Inter, Poppins, Fraunces, JetBrains Mono), accent color, custom
-  sections, version history with restore, and a mobile Edit/Preview layout. Themes use container
+  sections, version history with restore (publishes are labelled), and a mobile Edit/Preview layout. Themes use container
   queries, so the tablet/mobile preview genuinely renders the narrow layout.
-- **Publishing:** explicit confirmation, custom slugs (validated, unique, reserved words blocked),
-  copy/share link, custom domains.
+- **Publishing:** drafts and live versions are separate — edits autosave privately, and visitors
+  keep seeing the last published version until you click **Publish changes**. The editor flags
+  unpublished changes (as does the dashboard), lets you preview the draft or the live site, and can
+  discard changes back to the live version. Plus explicit confirmation, custom slugs (validated,
+  unique, reserved words blocked), copy/share link, and custom domains.
 - **SEO:** per-portfolio title/description/Open Graph/canonical, schema.org `Person` JSON-LD,
   `sitemap.xml` of published portfolios, `robots.txt`.
 - **Account:** password reset, change name/password, list and delete uploaded resumes, delete

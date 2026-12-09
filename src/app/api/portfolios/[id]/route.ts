@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { isValidDomain, normalizeDomain, validateSlug } from "@/lib/portfolio-validation";
+import { editableFields } from "@/lib/portfolio-input";
 
 async function requireOwnedPortfolio(id: string, userId: string) {
   const portfolio = await prisma.portfolio.findUnique({ where: { id } });
@@ -41,16 +42,11 @@ export async function PATCH(
   }
 
   const body = await req.json().catch(() => ({}));
-  const data: Record<string, unknown> = {};
+  const fields = editableFields(body);
+  if (!fields.ok) return NextResponse.json({ error: fields.error }, { status: 413 });
+  const data: Record<string, unknown> = { ...fields.data };
 
-  if (typeof body.title === "string") data.title = body.title.slice(0, 120);
   if (typeof body.themeId === "string") data.themeId = body.themeId;
-  if (body.content !== undefined) data.content = JSON.stringify(body.content);
-  if (body.designSettings !== undefined)
-    data.designSettings = JSON.stringify(body.designSettings);
-  if (typeof data.content === "string" && data.content.length > 500_000) {
-    return NextResponse.json({ error: "Portfolio content is too large." }, { status: 413 });
-  }
   if (typeof body.customDomain === "string") {
     const normalized = normalizeDomain(body.customDomain);
     if (normalized && !isValidDomain(normalized)) {

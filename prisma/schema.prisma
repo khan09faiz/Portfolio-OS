@@ -38,8 +38,12 @@ model Portfolio {
   customDomain   String?   @unique
   status         String    @default("draft") // draft | published
   themeId        String    @default("minimal")
-  content        String    @default("{}") // JSON string: ProfileContent
-  designSettings String    @default("{}") // JSON string: DesignSettings
+  content        String    @default("{}") // JSON string: ProfileContent (the working draft)
+  designSettings String    @default("{}") // JSON string: DesignSettings (the working draft)
+  // What visitors see: a copy of content/designSettings taken at publish time,
+  // so autosaved edits stay private until the owner publishes them.
+  publishedContent String?
+  publishedDesign  String?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
   publishedAt    DateTime?
@@ -55,6 +59,7 @@ model PortfolioVersion {
   portfolio       Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
   contentSnapshot String
   designSnapshot  String
+  kind            String    @default("autosave") // autosave | publish
   createdAt       DateTime  @default(now())
 }
 
