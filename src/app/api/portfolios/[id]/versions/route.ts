@@ -25,6 +25,7 @@ export async function GET(
     versions: versions.map((v) => ({
       id: v.id,
       createdAt: v.createdAt.toISOString(),
+      kind: v.kind,
       content: JSON.parse(v.contentSnapshot),
       design: JSON.parse(v.designSnapshot),
     })),

@@ -1,10 +1,8 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
-import PortfolioView from "@/components/portfolio/portfolio-view";
-import type { DesignSettings, ProfileContent } from "@/lib/types";
 import { recordPortfolioView } from "@/lib/analytics";
-import { PortfolioJsonLd, metadataForPortfolio } from "@/lib/public-portfolio";
+import { PublicPortfolio, metadataForPortfolio } from "@/lib/public-portfolio";
 
 async function getPublishedPortfolio(slug: string) {
   const portfolio = await prisma.portfolio.findUnique({ where: { slug } });
@@ -32,15 +30,7 @@ export default async function PublicPortfolioPage({
   const portfolio = await getPublishedPortfolio(slug);
   if (!portfolio) notFound();
 
-  const profile = JSON.parse(portfolio.content) as ProfileContent;
-  const design = JSON.parse(portfolio.designSettings) as DesignSettings;
-
   recordPortfolioView(portfolio.id);
 
-  return (
-    <>
-      <PortfolioJsonLd portfolio={portfolio} />
-      <PortfolioView profile={profile} design={design} />
-    </>
-  );
+  return <PublicPortfolio portfolio={portfolio} />;
 }
