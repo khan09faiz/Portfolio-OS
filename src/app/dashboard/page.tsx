@@ -8,6 +8,7 @@ import { getTheme } from "@/lib/themes";
 import DashboardActions from "@/components/dashboard/dashboard-actions";
 import ThemeToggle from "@/components/ui/theme-toggle";
 import ThemeThumbnail from "@/components/portfolio/theme-thumbnail";
+import { hasUnpublishedChanges } from "@/lib/snapshot";
 
 export default async function DashboardPage() {
   const session = await auth();
@@ -94,6 +95,11 @@ export default async function DashboardPage() {
                       >
                         {p.status}
                       </span>
+                      {hasUnpublishedChanges(p) && (
+                        <span className="whitespace-nowrap text-xs text-amber-700 dark:text-amber-400">
+                          Unpublished changes
+                        </span>
+                      )}
                     </div>
                     <p className="mt-1 text-xs text-neutral-500">
                       {theme.name} theme · {p._count.views} view{p._count.views === 1 ? "" : "s"}

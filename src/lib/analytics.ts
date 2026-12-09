@@ -1,48 +1,53 @@
+import { headers } from "next/headers";
+import { after } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { currentUserId } from "@/lib/auth";
+import { classifyView } from "@/lib/view-tracking";
+import { summarizeViews, windowStart } from "@/lib/analytics-summary";
 
-/** Fire-and-forget view record; never blocks or breaks the page if it fails. */
-export function recordPortfolioView(portfolioId: string) {
-  prisma.portfolioPageView.create({ data: { portfolioId } }).catch(() => {});
+/**
+ * Records a visit to a public portfolio page, unless it's the owner looking
+ * at their own site, a bot or link-preview fetcher, or a prefetch. Request
+ * data is read during render (Server Components can't read headers inside
+ * `after`); the write happens after the response is sent and never breaks
+ * the page.
+ */
+export async function trackPortfolioView(portfolio: { id: string; userId: string; customDomain: string | null }) {
+  const h = await headers();
+  const viewerId = await currentUserId().catch(() => null);
+
+  const view = classifyView(
+    {
+      userAgent: h.get("user-agent"),
+      referer: h.get("referer"),
+      ip: h.get("x-forwarded-for")?.split(",")[0].trim() || h.get("x-real-ip"),
+      country: h.get("x-vercel-ip-country") ?? h.get("cf-ipcountry"),
+      purpose: h.get("sec-purpose") ?? h.get("purpose"),
+    },
+    {
+      portfolioId: portfolio.id,
+      viewerIsOwner: viewerId === portfolio.userId,
+      ownHosts: [process.env.APP_HOST || "localhost", ...(portfolio.customDomain ? [portfolio.customDomain] : [])],
+      secret: process.env.AUTH_SECRET || "portfolio-os",
+    }
+  );
+  if (!view) return;
+
+  after(() =>
+    prisma.portfolioPageView.create({ data: { portfolioId: portfolio.id, ...view } }).then(
+      () => {},
+      () => {}
+    )
+  );
 }
 
-export type DailyViewCount = { date: string; count: number };
-
-/** Local-calendar-day key (not UTC), so a day boundary matches what the viewer sees. */
-function dayKey(d: Date): string {
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-export async function getPortfolioAnalytics(portfolioId: string) {
-  const since = new Date();
-  since.setDate(since.getDate() - 13);
-  since.setHours(0, 0, 0, 0);
-
-  const [total, recent] = await Promise.all([
+export async function getPortfolioAnalytics(portfolioId: string, now = new Date()) {
+  const [total, rows] = await Promise.all([
     prisma.portfolioPageView.count({ where: { portfolioId } }),
     prisma.portfolioPageView.findMany({
-      where: { portfolioId, createdAt: { gte: since } },
-      select: { createdAt: true },
+      where: { portfolioId, createdAt: { gte: windowStart(now) } },
+      select: { createdAt: true, visitorHash: true, referrerHost: true, device: true, country: true },
     }),
   ]);
-
-  const byDay = new Map<string, number>();
-  for (let i = 0; i < 14; i++) {
-    const d = new Date(since);
-    d.setDate(d.getDate() + i);
-    byDay.set(dayKey(d), 0);
-  }
-  for (const view of recent) {
-    const key = dayKey(view.createdAt);
-    byDay.set(key, (byDay.get(key) ?? 0) + 1);
-  }
-
-  const daily: DailyViewCount[] = Array.from(byDay.entries()).map(([date, count]) => ({
-    date,
-    count,
-  }));
-
-  return { total, daily };
+  return { total, ...summarizeViews(rows, now) };
 }

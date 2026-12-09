@@ -36,3 +36,11 @@ export function readableAccent(accent: string, mode: "light" | "dark"): string {
   }
   return mode === "dark" ? "#f0f0f0" : "#171717";
 }
+
+/** WCAG contrast ratio between two #rrggbb colors, or null if either is malformed. */
+export function contrastRatio(a: string, b: string): number | null {
+  const la = luminance(a);
+  const lb = luminance(b);
+  if (la === null || lb === null) return null;
+  return contrast(la, lb);
+}

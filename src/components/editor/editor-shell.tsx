@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import clsx from "clsx";
 import { Button, buttonClass } from "@/components/ui/button";
@@ -12,6 +12,9 @@ import { hasContent } from "@/components/portfolio/section-visibility";
 import { getTheme } from "@/lib/themes";
 import { FONT_OPTIONS } from "@/lib/font-options";
 import ThemeToggle from "@/components/ui/theme-toggle";
+import { snapshotKey } from "@/lib/snapshot";
+import DomainSettings from "@/components/editor/domain-settings";
+import type { DomainState } from "@/lib/domain-verification";
 import {
   normalizeDesign,
   normalizeProfile,
@@ -24,7 +27,7 @@ type Snapshot = { content: ProfileContent; design: DesignSettings };
 type Device = "desktop" | "tablet" | "mobile";
 type Tab = "content" | "design" | "publish" | "history";
 type SaveState = "saved" | "saving" | "error";
-type Version = { id: string; createdAt: string; content: ProfileContent; design: DesignSettings };
+type Version = { id: string; createdAt: string; kind?: string; content: ProfileContent; design: DesignSettings };
 
 const SECTION_LABELS: Record<SectionId, string> = {
   hero: "Hero",
@@ -52,7 +55,8 @@ export default function EditorShell({
   initialStatus,
   initialContent,
   initialDesign,
-  initialCustomDomain,
+  initialDomain,
+  initialLive,
   appOrigin,
 }: {
   portfolioId: string;
@@ -61,13 +65,18 @@ export default function EditorShell({
   initialStatus: string;
   initialContent: ProfileContent;
   initialDesign: DesignSettings;
-  initialCustomDomain: string | null;
+  initialDomain: DomainState;
+  /** The published snapshot visitors see, or null when not published. */
+  initialLive: Snapshot | null;
   appOrigin: string;
 }) {
   const [title, setTitle] = useState(initialTitle);
   const [content, setContent] = useState(() => normalizeProfile(initialContent));
   const [design, setDesign] = useState(() => normalizeDesign(initialDesign));
   const [status, setStatus] = useState(initialStatus);
+  const [slug, setSlug] = useState(initialSlug);
+  const [live, setLive] = useState<Snapshot | null>(initialLive);
+  const [previewVersion, setPreviewVersion] = useState<"draft" | "live">("draft");
   const [tab, setTab] = useState<Tab>("content");
   const [device, setDevice] = useState<Device>("desktop");
   const [mobilePane, setMobilePane] = useState<"edit" | "preview">("edit");
@@ -79,12 +88,20 @@ export default function EditorShell({
   const [future, setFuture] = useState<Snapshot[]>([]);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastSaved = useRef(JSON.stringify({ title: initialTitle, content, design }));
+  const latestPayload = useRef("");
+
+  // Published portfolios keep serving `live` until the owner publishes again.
+  const draftKey = useMemo(() => snapshotKey(content, design), [content, design]);
+  const liveKey = useMemo(() => (live ? snapshotKey(live.content, live.design) : null), [live]);
+  const pendingChanges = status === "published" && liveKey !== null && liveKey !== draftKey;
+  const showingLive = previewVersion === "live" && pendingChanges && live !== null;
 
   const commit = useCallback(
     (next: Partial<Snapshot>) => {
       setPast((p) => [...p, { content, design }].slice(-50));
       setFuture([]);
       setSaveState("saving");
+      setPreviewVersion("draft");
       if (next.content) setContent(next.content);
       if (next.design) setDesign(next.design);
     },
@@ -97,6 +114,7 @@ export default function EditorShell({
     setPast((p) => p.slice(0, -1));
     setFuture((f) => [{ content, design }, ...f]);
     setSaveState("saving");
+    setPreviewVersion("draft");
     setContent(prev.content);
     setDesign(prev.design);
   }, [past, content, design]);
@@ -107,6 +125,7 @@ export default function EditorShell({
     setFuture((f) => f.slice(1));
     setPast((p) => [...p, { content, design }]);
     setSaveState("saving");
+    setPreviewVersion("draft");
     setContent(next.content);
     setDesign(next.design);
   }, [future, content, design]);
@@ -125,12 +144,18 @@ export default function EditorShell({
     return () => window.removeEventListener("keydown", onKey);
   }, [undo, redo]);
 
-  // Debounced autosave; skipped when nothing changed since the last save.
+  // Debounced autosave of the private draft; skipped when nothing changed since the last save.
   useEffect(() => {
     const payload = JSON.stringify({ title, content, design });
+    latestPayload.current = payload;
     if (payload === lastSaved.current) return;
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(async () => {
+      // Publishing saves too; don't send the same state twice.
+      if (payload === lastSaved.current) {
+        setSaveState("saved");
+        return;
+      }
       try {
         const res = await fetch(`/api/portfolios/${portfolioId}`, {
           method: "PATCH",
@@ -157,30 +182,65 @@ export default function EditorShell({
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [saveState]);
 
-  async function togglePublish() {
-    const action = status === "published" ? "unpublish" : "publish";
-    const question =
-      action === "publish"
-        ? "Publish this portfolio? It will be publicly visible to anyone with the link."
-        : "Unpublish this portfolio? The public link will stop working until you publish again.";
-    if (!window.confirm(question)) return;
+  async function postPublish(body: Record<string, unknown>) {
+    const res = await fetch(`/api/portfolios/${portfolioId}/publish`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error ?? "Couldn't update publish status.");
+    return data;
+  }
 
+  /** Publishes exactly what's in the editor right now (and saves it as the draft). */
+  async function publish() {
+    if (
+      status !== "published" &&
+      !window.confirm("Publish this portfolio? It will be publicly visible to anyone with the link.")
+    ) {
+      return;
+    }
     setPublishing(true);
     setPublishError(null);
+    const sent = { title, content, design };
+    const sentPayload = JSON.stringify(sent);
     try {
-      const res = await fetch(`/api/portfolios/${portfolioId}/publish`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action }),
-      });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "Couldn't update publish status.");
-      setStatus(body.portfolio.status);
+      await postPublish({ action: "publish", title, content, designSettings: design });
+      lastSaved.current = sentPayload;
+      if (latestPayload.current === sentPayload) setSaveState("saved");
+      setLive({ content: sent.content, design: sent.design });
+      setStatus("published");
+      setPreviewVersion("draft");
     } catch (err) {
-      setPublishError(err instanceof Error ? err.message : "Couldn't update publish status.");
+      setPublishError(err instanceof Error ? err.message : "Couldn't publish.");
     } finally {
       setPublishing(false);
     }
+  }
+
+  async function unpublish() {
+    if (!window.confirm("Unpublish this portfolio? The public link will stop working until you publish again.")) {
+      return;
+    }
+    setPublishing(true);
+    setPublishError(null);
+    try {
+      await postPublish({ action: "unpublish" });
+      setStatus("draft");
+      setLive(null);
+    } catch (err) {
+      setPublishError(err instanceof Error ? err.message : "Couldn't unpublish.");
+    } finally {
+      setPublishing(false);
+    }
+  }
+
+  /** Puts the live version back into the editor. Undoable like any other edit. */
+  function discardChanges() {
+    if (!live) return;
+    if (!window.confirm("Discard your unpublished changes and go back to the live version?")) return;
+    commit({ content: live.content, design: live.design });
   }
 
   function toggleSection(section: SectionId) {
@@ -247,9 +307,17 @@ export default function EditorShell({
             ))}
           </div>
           <ThemeToggle className="hidden sm:flex" />
+          {pendingChanges && (
+            <span
+              className="hidden whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 sm:inline dark:bg-amber-950 dark:text-amber-300"
+              title="Visitors still see the last published version."
+            >
+              Unpublished changes
+            </span>
+          )}
           {status === "published" && (
             <a
-              href={`/u/${initialSlug}`}
+              href={`/u/${slug}`}
               target="_blank"
               rel="noreferrer"
               className={buttonClass({ variant: "outline", size: "sm", className: "hidden sm:inline-flex" })}
@@ -257,8 +325,19 @@ export default function EditorShell({
               View live
             </a>
           )}
-          <Button size="sm" onClick={togglePublish} disabled={publishing}>
-            {publishing ? "Working…" : status === "published" ? "Unpublish" : "Publish"}
+          <Button
+            size="sm"
+            onClick={publish}
+            disabled={publishing || (status === "published" && !pendingChanges)}
+            title={status === "published" && !pendingChanges ? "Your live site is up to date." : undefined}
+          >
+            {publishing
+              ? "Working…"
+              : status !== "published"
+                ? "Publish"
+                : pendingChanges
+                  ? "Publish changes"
+                  : "Published ✓"}
           </Button>
         </div>
         {publishError && <p className="w-full text-sm text-red-600">{publishError}</p>}
@@ -455,8 +534,13 @@ export default function EditorShell({
             <PublishPanel
               portfolioId={portfolioId}
               status={status}
-              initialSlug={initialSlug}
-              initialCustomDomain={initialCustomDomain}
+              pendingChanges={pendingChanges}
+              busy={publishing}
+              onUnpublish={unpublish}
+              onDiscard={discardChanges}
+              slug={slug}
+              onSlugSaved={setSlug}
+              initialDomain={initialDomain}
               appOrigin={appOrigin}
             />
           )}
@@ -473,13 +557,39 @@ export default function EditorShell({
         </div>
 
         <div className={clsx("flex-1 overflow-auto bg-neutral-100 p-3 sm:p-8 lg:block", mobilePane === "edit" && "hidden")}>
+          {pendingChanges && (
+            <div
+              className="mx-auto mb-3 flex w-fit gap-1 rounded-lg border border-neutral-200 bg-white p-1"
+              role="radiogroup"
+              aria-label="Preview version"
+            >
+              {(["draft", "live"] as const).map((v) => (
+                <button
+                  key={v}
+                  role="radio"
+                  aria-checked={(v === "live") === showingLive}
+                  onClick={() => setPreviewVersion(v)}
+                  className={clsx(
+                    "rounded-md px-3 py-1 text-xs font-medium",
+                    (v === "live") === showingLive ? "bg-neutral-900 text-white" : "text-neutral-600 hover:bg-neutral-100"
+                  )}
+                >
+                  {v === "draft" ? "Your draft" : "Live site"}
+                </button>
+              ))}
+            </div>
+          )}
           <div
             className={clsx(
               "mx-auto overflow-hidden rounded-xl border border-neutral-300 bg-white shadow-sm transition-all",
               DEVICE_WIDTH[device]
             )}
           >
-            <PortfolioView profile={content} design={design} />
+            {showingLive && live ? (
+              <PortfolioView profile={live.content} design={live.design} />
+            ) : (
+              <PortfolioView profile={content} design={design} />
+            )}
           </div>
         </div>
       </div>
@@ -490,44 +600,45 @@ export default function EditorShell({
 function PublishPanel({
   portfolioId,
   status,
-  initialSlug,
-  initialCustomDomain,
+  pendingChanges,
+  busy,
+  onUnpublish,
+  onDiscard,
+  slug: savedSlug,
+  onSlugSaved,
+  initialDomain,
   appOrigin,
 }: {
   portfolioId: string;
   status: string;
-  initialSlug: string;
-  initialCustomDomain: string | null;
+  pendingChanges: boolean;
+  busy: boolean;
+  onUnpublish: () => void;
+  onDiscard: () => void;
+  slug: string;
+  onSlugSaved: (slug: string) => void;
+  initialDomain: DomainState;
   appOrigin: string;
 }) {
-  const [slug, setSlug] = useState(initialSlug);
-  const [savedSlug, setSavedSlug] = useState(initialSlug);
-  const [domain, setDomain] = useState(initialCustomDomain ?? "");
-  const [savedDomain, setSavedDomain] = useState(initialCustomDomain ?? "");
-  const [message, setMessage] = useState<{ field: "slug" | "domain"; ok: boolean; text: string } | null>(null);
+  const [slug, setSlug] = useState(savedSlug);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const url = `${appOrigin}/u/${savedSlug}`;
 
-  async function save(field: "slug" | "domain") {
-    const body = field === "slug" ? { slug } : { customDomain: domain };
+  async function saveSlug() {
     const res = await fetch(`/api/portfolios/${portfolioId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+      body: JSON.stringify({ slug }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      setMessage({ field, ok: false, text: data.error ?? "Couldn't save." });
+      setMessage({ ok: false, text: data.error ?? "Couldn't save." });
       return;
     }
-    if (field === "slug") {
-      setSavedSlug(data.portfolio.slug);
-      setSlug(data.portfolio.slug);
-    } else {
-      setSavedDomain(data.portfolio.customDomain ?? "");
-      setDomain(data.portfolio.customDomain ?? "");
-    }
-    setMessage({ field, ok: true, text: "Saved." });
+    onSlugSaved(data.portfolio.slug);
+    setSlug(data.portfolio.slug);
+    setMessage({ ok: true, text: "Saved." });
   }
 
   async function copy() {
@@ -544,17 +655,40 @@ function PublishPanel({
     }
   }
 
-  const msg = (field: "slug" | "domain") =>
-    message?.field === field ? (
-      <p className={clsx("mt-2 text-sm", message.ok ? "text-green-700 dark:text-green-400" : "text-red-600")}>{message.text}</p>
-    ) : null;
+
+  const published = status === "published";
 
   return (
     <div className="space-y-8">
       <div>
+        <h3 className="mb-1 font-medium text-neutral-900">Status</h3>
+        {!published && (
+          <p className="text-sm text-neutral-600">
+            Draft — only you can see it. Publish from the top bar to make your link work.
+          </p>
+        )}
+        {published && !pendingChanges && (
+          <p className="text-sm text-neutral-600">
+            Live and up to date. New edits stay private until you publish them.
+          </p>
+        )}
+        {published && pendingChanges && (
+          <>
+            <p className="text-sm text-neutral-600">
+              Live, with unpublished changes. Visitors still see the last version you published —
+              use <span className="font-medium">Publish changes</span> in the top bar to update it.
+            </p>
+            <Button size="sm" variant="outline" className="mt-3" onClick={onDiscard} disabled={busy}>
+              Discard changes
+            </Button>
+          </>
+        )}
+      </div>
+
+      <div>
         <h3 className="mb-1 font-medium text-neutral-900">Public link</h3>
         <p className="mb-3 text-xs text-neutral-500">
-          {status === "published" ? "Live now — anyone with the link can see it." : "Not published yet. Publish from the top bar to make this link work."}
+          {published ? "Anyone with the link can see your published version." : "Works once you publish."}
         </p>
         <div className="flex items-center gap-2 rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2">
           <span className="min-w-0 flex-1 truncate text-sm text-neutral-700">{url}</span>
@@ -579,28 +713,28 @@ function PublishPanel({
             value={slug}
             onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-"))}
           />
-          <Button size="sm" onClick={() => save("slug")} disabled={slug === savedSlug || !slug}>
+          <Button size="sm" onClick={saveSlug} disabled={slug === savedSlug || !slug}>
             Save
           </Button>
         </div>
-        {msg("slug")}
+        {message && (
+          <p className={clsx("mt-2 text-sm", message.ok ? "text-green-700 dark:text-green-400" : "text-red-600")}>{message.text}</p>
+        )}
       </div>
 
-      <div>
-        <h3 className="mb-1 font-medium text-neutral-900">Custom domain</h3>
-        <p className="mb-3 text-xs text-neutral-500">
-          Point your domain&apos;s DNS (CNAME or A record) at wherever Portfolio OS is hosted, then
-          connect it here. Domain ownership isn&apos;t verified yet — see the README before relying
-          on this.
-        </p>
-        <div className="flex items-center gap-2">
-          <Input aria-label="Custom domain" placeholder="yourname.com" value={domain} onChange={(e) => setDomain(e.target.value)} />
-          <Button size="sm" onClick={() => save("domain")} disabled={domain === savedDomain}>
-            {domain || !savedDomain ? "Connect" : "Remove"}
+      <DomainSettings portfolioId={portfolioId} initial={initialDomain} appHost={new URL(appOrigin).hostname} />
+
+      {published && (
+        <div className="border-t border-neutral-200 pt-6">
+          <h3 className="mb-1 font-medium text-neutral-900">Unpublish</h3>
+          <p className="mb-3 text-xs text-neutral-500">
+            Takes your public page offline. Your draft is kept and you can publish again any time.
+          </p>
+          <Button size="sm" variant="outline" className="text-red-600" onClick={onUnpublish} disabled={busy}>
+            Unpublish
           </Button>
         </div>
-        {msg("domain")}
-      </div>
+      )}
     </div>
   );
 }
@@ -640,7 +774,14 @@ function HistoryPanel({ portfolioId, onRestore }: { portfolioId: string; onResto
         {versions.map((v) => (
           <li key={v.id} className="flex items-center justify-between gap-3 px-3 py-2.5">
             <div className="min-w-0">
-              <p className="text-sm text-neutral-900">{new Date(v.createdAt).toLocaleString()}</p>
+              <p className="text-sm text-neutral-900">
+                {new Date(v.createdAt).toLocaleString()}
+                {v.kind === "publish" && (
+                  <span className="ml-2 rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-700 dark:bg-green-950 dark:text-green-400">
+                    Published
+                  </span>
+                )}
+              </p>
               <p className="truncate text-xs text-neutral-500">
                 {getTheme(v.design?.themeId ?? "minimal").name} · {v.content?.fullName || "Untitled"}
               </p>

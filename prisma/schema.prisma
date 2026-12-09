@@ -35,11 +35,20 @@ model Portfolio {
   user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   title          String    @default("Untitled Portfolio")
   slug           String    @unique
-  customDomain   String?   @unique
+  customDomain   String?   @unique // a verified domain that serves this portfolio
+  // A domain the owner asked to connect, waiting on a DNS TXT check. Not unique:
+  // several accounts may claim a domain, and whoever proves DNS control gets it.
+  pendingDomain           String?
+  domainVerificationToken String?
+  domainVerifiedAt        DateTime?
   status         String    @default("draft") // draft | published
   themeId        String    @default("minimal")
-  content        String    @default("{}") // JSON string: ProfileContent
-  designSettings String    @default("{}") // JSON string: DesignSettings
+  content        String    @default("{}") // JSON string: ProfileContent (the working draft)
+  designSettings String    @default("{}") // JSON string: DesignSettings (the working draft)
+  // What visitors see: a copy of content/designSettings taken at publish time,
+  // so autosaved edits stay private until the owner publishes them.
+  publishedContent String?
+  publishedDesign  String?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
   publishedAt    DateTime?
@@ -55,14 +64,20 @@ model PortfolioVersion {
   portfolio       Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
   contentSnapshot String
   designSnapshot  String
+  kind            String    @default("autosave") // autosave | publish
   createdAt       DateTime  @default(now())
 }
 
 model PortfolioPageView {
-  id          String    @id @default(cuid())
-  portfolioId String
-  portfolio   Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
-  createdAt   DateTime  @default(now())
+  id           String    @id @default(cuid())
+  portfolioId  String
+  portfolio    Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  createdAt    DateTime  @default(now())
+  // Daily-rotating, per-portfolio hash for counting unique visitors; never an IP.
+  visitorHash  String?
+  referrerHost String? // e.g. "linkedin.com"; null for direct visits
+  device       String? // desktop | mobile | tablet
+  country      String? // ISO 3166 alpha-2, when the host platform provides it
 
   @@index([portfolioId, createdAt])
 }
