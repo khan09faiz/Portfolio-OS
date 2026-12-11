@@ -33,17 +33,84 @@ Open [http://localhost:3000](http://localhost:3000).
 | `DATABASE_URL` | yes | Prisma connection string |
 | `AUTH_SECRET` | yes | Signs session tokens (`openssl rand -hex 32`) |
 | `APP_HOST` | yes | Your app's host, e.g. `portfolioos.com` — used for public URLs, the sitemap, and to tell your domain apart from custom domains |
-| `OPENAI_API_KEY` | no | AI resume extraction and rewriting |
+| `LLM_BASE_URL` / `LLM_MODEL` / `LLM_API_KEY` | no | Optional model for extraction and rewrites — any OpenAI-compatible server, e.g. a free self-hosted open-source model ([deploy/ollama](deploy/ollama/README.md)) |
+| `OPENAI_API_KEY` | no | Shortcut: use OpenAI's gpt-4o-mini as the model |
+| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | no | "Continue with GitHub" (callback `<app-url>/api/auth/callback/github`); remembers the GitHub username |
+| `GITHUB_TOKEN` | no | Raises GitHub's public API limit for project import (60 → 5,000/hour) |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | no | "Continue with Google" (redirect URI `<app-url>/api/auth/callback/google`) |
 | `RESEND_API_KEY` / `EMAIL_FROM` | no | Password-reset emails |
 
 Every optional integration degrades honestly when unset — nothing pretends to succeed:
 
-- **No OpenAI key:** resume parsing falls back to regex extraction (name, email, phone, links); the
-  "Improve with AI" modal says AI isn't configured and leaves text unchanged.
+- **No model configured:** the built-in parser still extracts name, contact details, jobs, education,
+  projects, skills, certifications and more; "Improve" does a safe local tidy-up (spacing,
+  capitalisation, filler words) instead of a full rewrite.
 - **No Google credentials:** the Google button is hidden.
 - **No Resend key:** in development, reset links are printed to the server console; in production
   the email can't be sent.
+
+## Importing someone's details
+
+Three sources, usable in any combination (each one merges into what's there — no duplicates):
+
+- **Resume file** (PDF/DOCX), including LinkedIn's *More → Save to PDF*.
+- **Paste** — select-all/copy on a LinkedIn profile or any resume; buttons and menus are ignored.
+- **GitHub** — a username (or connected account) imports public repos as projects plus languages.
+
+How extraction stays trustworthy:
+
+1. **Built-in parser** (`src/lib/extract/heuristic.ts`) — no network, no key. Detects sections and
+   reads job/date/company layouts from Word/Docs resumes, LinkedIn PDFs and LinkedIn page pastes.
+   Recognises skills for software, data, marketing, sales, finance, design, core engineering,
+   product and HR (`src/lib/extract/lexicon.ts`). It only copies text; it never rewrites.
+2. **Optional model** — if `LLM_BASE_URL`/`OPENAI_API_KEY` is set, its answer is merged on top.
+3. **Grounding check** (`src/lib/extract/grounding.ts`) — every result is checked against the
+   source: numbers must appear in it, employers/schools/skills must appear in it, and prose must be
+   mostly the person's own words. Anything else is dropped and listed to the user ("we left out…").
+   Model rewrites in the editor go through the same check.
+4. **Cache** — identical input is parsed once (`ParseCache` table); GitHub data is cached for an hour.
+
+In the editor, **Update from…** imports a newer resume, LinkedIn or GitHub and adds only what's new —
+existing text is never overwritten, and Undo reverts it.
+
+## Deploying a portfolio
+
+One **Deploy** button in the editor. The dialog shows a readiness checklist, asks only for the site
+address and what contact details to show (phone is hidden unless switched on), verifies the account
+email once, then runs the deploy in the background (`after()` in
+`src/app/api/portfolios/[id]/deploy/route.ts` → `src/lib/deploy/run.ts`) with live progress.
+
+- Visitors see a **snapshot** made at deploy time (`Portfolio.liveContent`), cleaned and
+  privacy-filtered by `src/lib/deploy/snapshot.ts`. Editing doesn't change the live site until
+  **Update site**; the dashboard flags "edits not live".
+- Sites are served by this app at `/u/<address>` (or a custom domain) — no third-party host, no cost.
+
+Abuse protection (all enforced server-side, again inside the background job):
+
+- Signed-in owner only; the account email must be verified (Google/GitHub sign-in, or a 6-digit
+  emailed code — hashed, 15-minute expiry, 5 attempts).
+- **One live site per account.** Deploying another asks to replace the current one.
+- Required checklist (name, headline, About, one job/project/school, not the sample profile).
+- Content must be portfolio-shaped: lengths and list sizes capped, only http(s) links, link-spam
+  heuristics. Sending arbitrary data to the API can't turn it into general free hosting.
+- 10 deploys/day and 10 portfolios per account; reserved addresses blocked; addresses unique.
+
+## Analytics
+
+Self-hosted and free (`src/lib/analytics.ts`), similar to Vercel Web Analytics: visitors, page views,
+**bounce rate** (visits that left within 10 s without clicking), median **time on page**, scroll
+depth, **sections reached**, sources, countries (when the host sends a geo header, e.g. Cloudflare),
+devices, browsers, operating systems, link clicks, "online now", and change vs the previous period
+over 7/30/90 days. The live page reports engagement with a tiny beacon (`site-tracker.tsx`) — no
+cookies, no third-party scripts.
+
+Privacy and integrity: IP addresses are never stored (a daily-rotating hash identifies a visit);
+bots, crawlers and the owner's own visits aren't counted; reloads within 30 minutes count once; a
+visitor can only update their own visit. Set `CLIENT_IP_HEADER` to the header your proxy controls
+(see `.env.example`) so visitors can't fake their address.
+
+Signed-in users land on the dashboard: their profile, their live site (preview, open, analytics)
+and their portfolios. Hosting everything for free: [deploy/HOSTING.md](deploy/HOSTING.md).
 
 ## Features
 
@@ -56,13 +123,13 @@ Every optional integration degrades honestly when unset — nothing pretends to 
   section reorder/hide, fonts (Inter, Poppins, Fraunces, JetBrains Mono), accent color, custom
   sections, version history with restore, and a mobile Edit/Preview layout. Themes use container
   queries, so the tablet/mobile preview genuinely renders the narrow layout.
-- **Publishing:** explicit confirmation, custom slugs (validated, unique, reserved words blocked),
-  copy/share link, custom domains.
+- **Deploying:** see above — checklist, privacy choices, background deploy, share to LinkedIn,
+  custom slugs and custom domains.
 - **SEO:** per-portfolio title/description/Open Graph/canonical, schema.org `Person` JSON-LD,
   `sitemap.xml` of published portfolios, `robots.txt`.
 - **Account:** password reset, change name/password, list and delete uploaded resumes, delete
   account (removes portfolios, analytics, and files from disk).
-- **Analytics:** per-portfolio view counts and a 14-day chart.
+- **Analytics:** views, unique visitors, sources, devices and link clicks — see above.
 
 ## Security & privacy
 

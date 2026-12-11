@@ -12,6 +12,9 @@ import { hasContent } from "@/components/portfolio/section-visibility";
 import { getTheme } from "@/lib/themes";
 import { FONT_OPTIONS } from "@/lib/font-options";
 import ThemeToggle from "@/components/ui/theme-toggle";
+import { LogoMark } from "@/components/site/logo";
+import UpdateFromSource from "@/components/import/update-from-source";
+import DeployDialog from "@/components/deploy/deploy-dialog";
 import {
   normalizeDesign,
   normalizeProfile,
@@ -72,8 +75,8 @@ export default function EditorShell({
   const [device, setDevice] = useState<Device>("desktop");
   const [mobilePane, setMobilePane] = useState<"edit" | "preview">("edit");
   const [saveState, setSaveState] = useState<SaveState>("saved");
-  const [publishing, setPublishing] = useState(false);
-  const [publishError, setPublishError] = useState<string | null>(null);
+  const [slug, setSlug] = useState(initialSlug);
+  const [deployOpen, setDeployOpen] = useState(false);
 
   const [past, setPast] = useState<Snapshot[]>([]);
   const [future, setFuture] = useState<Snapshot[]>([]);
@@ -157,31 +160,7 @@ export default function EditorShell({
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [saveState]);
 
-  async function togglePublish() {
-    const action = status === "published" ? "unpublish" : "publish";
-    const question =
-      action === "publish"
-        ? "Publish this portfolio? It will be publicly visible to anyone with the link."
-        : "Unpublish this portfolio? The public link will stop working until you publish again.";
-    if (!window.confirm(question)) return;
 
-    setPublishing(true);
-    setPublishError(null);
-    try {
-      const res = await fetch(`/api/portfolios/${portfolioId}/publish`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action }),
-      });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "Couldn't update publish status.");
-      setStatus(body.portfolio.status);
-    } catch (err) {
-      setPublishError(err instanceof Error ? err.message : "Couldn't update publish status.");
-    } finally {
-      setPublishing(false);
-    }
-  }
 
   function toggleSection(section: SectionId) {
     const hidden = design.hiddenSections.includes(section)
@@ -203,10 +182,25 @@ export default function EditorShell({
 
   return (
     <div className="flex h-dvh flex-col bg-neutral-50">
+      {deployOpen && (
+        <DeployDialog
+          portfolioId={portfolioId}
+          appOrigin={appOrigin}
+          onClose={() => setDeployOpen(false)}
+          onDeployed={(s) => {
+            setSlug(s);
+            setStatus("published");
+          }}
+        />
+      )}
       <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-neutral-200 bg-white px-4 py-2">
-        <Link href="/dashboard" className="whitespace-nowrap text-sm text-neutral-500 hover:text-neutral-900">
-          ← Dashboard
+        <Link href="/dashboard" aria-label="Dashboard" title="Back to dashboard" className="rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
+          <LogoMark />
         </Link>
+        <nav aria-label="Breadcrumb" className="hidden text-sm text-neutral-500 sm:block">
+          <Link href="/dashboard" className="hover:text-neutral-900">Dashboard</Link>
+          <span aria-hidden className="mx-1.5 text-neutral-300">/</span>
+        </nav>
         <Input
           aria-label="Portfolio name"
           className="h-8 w-40 sm:w-56"
@@ -246,10 +240,16 @@ export default function EditorShell({
               </button>
             ))}
           </div>
+          <Link href={`/portfolio/${portfolioId}/analytics`} className={buttonClass({ variant: "ghost", size: "sm", className: "hidden md:inline-flex" })}>
+            Analytics
+          </Link>
+          <Link href="/help#editor" className={buttonClass({ variant: "ghost", size: "sm", className: "hidden md:inline-flex" })} title="How the editor works">
+            Help
+          </Link>
           <ThemeToggle className="hidden sm:flex" />
           {status === "published" && (
             <a
-              href={`/u/${initialSlug}`}
+              href={`/u/${slug}`}
               target="_blank"
               rel="noreferrer"
               className={buttonClass({ variant: "outline", size: "sm", className: "hidden sm:inline-flex" })}
@@ -257,11 +257,10 @@ export default function EditorShell({
               View live
             </a>
           )}
-          <Button size="sm" onClick={togglePublish} disabled={publishing}>
-            {publishing ? "Working…" : status === "published" ? "Unpublish" : "Publish"}
+          <Button size="sm" onClick={() => setDeployOpen(true)} disabled={saveState === "saving"} title={saveState === "saving" ? "Saving your latest changes…" : undefined}>
+            {status === "published" ? "Update site" : "Deploy"}
           </Button>
         </div>
-        {publishError && <p className="w-full text-sm text-red-600">{publishError}</p>}
       </header>
 
       {/* Small screens: switch between editing and previewing. */}
@@ -304,7 +303,12 @@ export default function EditorShell({
             ))}
           </div>
 
-          {tab === "content" && <ProfileForm value={content} onChange={(next) => commit({ content: next })} />}
+          {tab === "content" && (
+            <>
+              <UpdateFromSource content={content} onApply={(next) => commit({ content: next })} />
+              <ProfileForm value={content} onChange={(next) => commit({ content: next })} />
+            </>
+          )}
 
           {tab === "design" && (
             <div className="space-y-8">
@@ -448,14 +452,28 @@ export default function EditorShell({
               >
                 Reset to theme defaults
               </Button>
+
+              <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-4">
+                <h3 className="font-medium text-neutral-900">Proud of this look?</h3>
+                <p className="mt-1 text-xs text-neutral-600">
+                  Share it in the community so others can use it. Only the design is shared, shown with sample content. Your details are never included.
+                </p>
+                <Link href={`/community/publish?from=${portfolioId}`} className={buttonClass({ variant: "outline", size: "sm", className: "mt-3" })}>
+                  Share this design
+                </Link>
+              </div>
             </div>
           )}
 
           {tab === "publish" && (
             <PublishPanel
+              key={`${slug}-${status}`}
               portfolioId={portfolioId}
               status={status}
-              initialSlug={initialSlug}
+              onTakenDown={() => setStatus("draft")}
+              onSlugChange={setSlug}
+              onDeploy={() => setDeployOpen(true)}
+              initialSlug={slug}
               initialCustomDomain={initialCustomDomain}
               appOrigin={appOrigin}
             />
@@ -490,12 +508,18 @@ export default function EditorShell({
 function PublishPanel({
   portfolioId,
   status,
+  onTakenDown,
+  onSlugChange,
+  onDeploy,
   initialSlug,
   initialCustomDomain,
   appOrigin,
 }: {
   portfolioId: string;
   status: string;
+  onTakenDown: () => void;
+  onSlugChange: (slug: string) => void;
+  onDeploy: () => void;
   initialSlug: string;
   initialCustomDomain: string | null;
   appOrigin: string;
@@ -523,6 +547,7 @@ function PublishPanel({
     if (field === "slug") {
       setSavedSlug(data.portfolio.slug);
       setSlug(data.portfolio.slug);
+      onSlugChange(data.portfolio.slug);
     } else {
       setSavedDomain(data.portfolio.customDomain ?? "");
       setDomain(data.portfolio.customDomain ?? "");
@@ -549,12 +574,34 @@ function PublishPanel({
       <p className={clsx("mt-2 text-sm", message.ok ? "text-green-700 dark:text-green-400" : "text-red-600")}>{message.text}</p>
     ) : null;
 
+  async function takeOffline() {
+    if (!window.confirm("Take your site offline? The link will stop working until you deploy again.")) return;
+    const res = await fetch(`/api/portfolios/${portfolioId}/deploy`, { method: "DELETE" });
+    if (res.ok) onTakenDown();
+  }
+
   return (
     <div className="space-y-8">
+      <div className="rounded-xl border border-neutral-200 p-4">
+        <h3 className="font-medium text-neutral-900">{status === "published" ? "Your site is live" : "Ready to go online?"}</h3>
+        <p className="mt-1 text-xs text-neutral-500">
+          {status === "published"
+            ? "Edits you make here stay private until you click “Update site”."
+            : "Deploying is free. We check everything, apply your privacy choices and put it online for you."}
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button size="sm" onClick={onDeploy}>{status === "published" ? "Update site" : "Deploy"}</Button>
+          {status === "published" && (
+            <Button size="sm" variant="ghost" className="text-red-600" onClick={takeOffline}>
+              Take offline
+            </Button>
+          )}
+        </div>
+      </div>
       <div>
         <h3 className="mb-1 font-medium text-neutral-900">Public link</h3>
         <p className="mb-3 text-xs text-neutral-500">
-          {status === "published" ? "Live now — anyone with the link can see it." : "Not published yet. Publish from the top bar to make this link work."}
+          {status === "published" ? "Live now — anyone with the link can see it." : "Not online yet. Click Deploy to make this link work."}
         </p>
         <div className="flex items-center gap-2 rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2">
           <span className="min-w-0 flex-1 truncate text-sm text-neutral-700">{url}</span>

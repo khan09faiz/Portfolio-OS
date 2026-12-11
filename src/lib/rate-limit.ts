@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { clientIpFrom } from "@/lib/client-ip";
 
 /**
  * Fixed-window, in-memory rate limiter. Good enough for a single server
@@ -25,5 +26,5 @@ export function rateLimit(key: string, limit: number, windowMs: number) {
 }
 
 export function clientIp(req: Request): string {
-  return req.headers.get("x-forwarded-for")?.split(",")[0].trim() || "local";
+  return clientIpFrom(req.headers);
 }

@@ -83,6 +83,6 @@ export async function POST(req: Request) {
     },
   });
 
-  const { usedAI, data } = await extractProfileFromText(text);
-  return NextResponse.json({ profile: data, usedAI });
+  const result = await extractProfileFromText(text);
+  return NextResponse.json(result);
 }

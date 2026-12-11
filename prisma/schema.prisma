@@ -12,11 +12,21 @@ model User {
   name          String?
   email         String   @unique
   passwordHash  String?
+  githubLogin   String?  // set when the user signs in with GitHub
+  // Required before a site can be deployed (anti-abuse). Set by Google/GitHub
+  // sign-in or by entering an emailed code.
+  emailVerifiedAt DateTime?
   createdAt     DateTime @default(now())
 
   portfolios    Portfolio[]
+  deployments   Deployment[]
+  verificationCodes EmailVerificationCode[]
   uploadedFiles UploadedFile[]
   resetTokens   PasswordResetToken[]
+  designs           CommunityDesign[]
+  designsAcquired   DesignAcquisition[]
+  designReviews     DesignReview[]
+  designReports     DesignReport[]
 }
 
 model PasswordResetToken {
@@ -43,8 +53,16 @@ model Portfolio {
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
   publishedAt    DateTime?
+  // What visitors see: a cleaned, privacy-filtered snapshot made at deploy
+  // time. Editing the portfolio doesn't change the live site until the next deploy.
+  liveContent    String?
+  liveDesign     String?
+  liveSourceHash String? // hash of content+design that was deployed, to detect unpublished edits
+  deployedAt     DateTime?
 
   versions       PortfolioVersion[]
+  deployments    Deployment[]
+  events         PortfolioEvent[]
   uploadedFiles  UploadedFile[]
   views          PortfolioPageView[]
 }
@@ -62,6 +80,20 @@ model PortfolioPageView {
   id          String    @id @default(cuid())
   portfolioId String
   portfolio   Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  // Privacy-friendly: a daily-rotating hash, never the raw IP address.
+  visitorHash String?
+  referrer    String? // referring site's host only, e.g. "linkedin.com"
+  device      String? // desktop | mobile | tablet
+  country     String? // from the host's geo header when available
+  browser     String?
+  os          String?
+  // Engagement, reported by the page when the visitor leaves (or clicks).
+  // A visit is "engaged" if it lasted 10s+ or the visitor clicked a link;
+  // bounce rate = visits that weren't engaged.
+  durationMs  Int?
+  scrollDepth Int? // 0–100, furthest point reached
+  sections    String? // comma-separated section ids the visitor scrolled to
+  engaged     Boolean   @default(false)
   createdAt   DateTime  @default(now())
 
   @@index([portfolioId, createdAt])
@@ -77,4 +109,133 @@ model UploadedFile {
   fileType    String
   storagePath String
   createdAt   DateTime   @default(now())
+}
+
+// Cached parse results, keyed by a hash of the input (resume text, LinkedIn
+// paste, or "github:<user>"). Identical input is never parsed twice.
+model ParseCache {
+  key       String   @id
+  result    String // JSON: { profile, warnings, engine }
+  expiresAt DateTime?
+  createdAt DateTime @default(now())
+}
+
+// Clicks on links in a live portfolio (email, LinkedIn, GitHub, projects…).
+model PortfolioEvent {
+  id          String    @id @default(cuid())
+  portfolioId String
+  portfolio   Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  kind        String // "click"
+  target      String // email | linkedin | github | twitter | website | resume | project | other
+  visitorHash String?
+  createdAt   DateTime  @default(now())
+
+  @@index([portfolioId, createdAt])
+}
+
+model Deployment {
+  id              String    @id @default(cuid())
+  portfolioId     String
+  portfolio       Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  userId          String
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status          String    @default("queued") // queued | running | live | failed | replaced | taken_down
+  step            String? // current step while running
+  error           String?
+  options         String // JSON: { slug, contactEmail, show: { email, phone, location } }
+  createdAt       DateTime  @default(now())
+  finishedAt      DateTime?
+
+  @@index([userId, createdAt])
+  @@index([portfolioId, createdAt])
+}
+
+model EmailVerificationCode {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash  String
+  attempts  Int      @default(0)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+// ---------------------------------------------------------------- community
+
+// A design preset someone shared: theme, colours, font, mode and section
+// layout only (never code, never the author's personal content). Validated on
+// the server before it's stored.
+model CommunityDesign {
+  id           String   @id @default(cuid())
+  slug         String   @unique
+  authorId     String
+  author       User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  name         String
+  description  String   @default("")
+  tags         String   @default("") // comma-separated, lowercase
+  design       String   // JSON DesignSettings
+  themeId      String   // copy of design.themeId, for filtering
+  // 0 = free. Paid designs are stored the same way and switch on once a
+  // payment provider is configured (see src/lib/community/payments.ts).
+  priceCents   Int      @default(0)
+  currency     String   @default("INR")
+  // published: visible. hidden: reported by several people, waiting for a
+  // moderator. removed: a moderator decided it stays down (author still sees it).
+  status       String   @default("published")
+  moderatedAt  DateTime?
+  moderationNote String @default("") // shown to the author when removed
+  reportCount  Int      @default(0)
+  getCount     Int      @default(0)
+  ratingSum    Int      @default(0)
+  ratingCount  Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  acquisitions DesignAcquisition[]
+  reviews      DesignReview[]
+  reports      DesignReport[]
+
+  @@index([status, createdAt])
+  @@index([authorId])
+  @@index([themeId])
+}
+
+// "Bought" (or, while everything is free, simply got) a design.
+model DesignAcquisition {
+  id             String          @id @default(cuid())
+  userId         String
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  designId       String
+  design         CommunityDesign @relation(fields: [designId], references: [id], onDelete: Cascade)
+  pricePaidCents Int             @default(0)
+  paymentRef     String?         // provider payment id, once payments exist
+  createdAt      DateTime        @default(now())
+
+  @@unique([userId, designId])
+}
+
+model DesignReview {
+  id        String          @id @default(cuid())
+  userId    String
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  designId  String
+  design    CommunityDesign @relation(fields: [designId], references: [id], onDelete: Cascade)
+  rating    Int             // 1–5
+  comment   String          @default("")
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+
+  @@unique([userId, designId])
+}
+
+model DesignReport {
+  id        String          @id @default(cuid())
+  userId    String
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  designId  String
+  design    CommunityDesign @relation(fields: [designId], references: [id], onDelete: Cascade)
+  reason    String
+  createdAt DateTime        @default(now())
+
+  @@unique([userId, designId])
 }
