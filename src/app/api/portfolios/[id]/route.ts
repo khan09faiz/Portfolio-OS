@@ -2,16 +2,7 @@ import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-
-const RESERVED_SLUGS = new Set(["admin", "api", "app", "dashboard", "login", "settings", "signup", "u", "www"]);
-
-function validateSlug(slug: string): string | null {
-  if (!/^[a-z0-9](?:[a-z0-9-]{1,58}[a-z0-9])$/.test(slug)) {
-    return "Use 3–60 lowercase letters, numbers or hyphens (not at the start or end).";
-  }
-  if (RESERVED_SLUGS.has(slug)) return "That URL is reserved. Try another.";
-  return null;
-}
+import { validateSlug } from "@/lib/slug";
 
 function normalizeDomain(input: string): string {
   return input

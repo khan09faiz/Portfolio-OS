@@ -7,7 +7,7 @@ import { Textarea } from "@/components/ui/input";
 const PRESETS = [
   "Improve this and make it more professional",
   "Make this more concise",
-  "Make this suitable for software engineering job applications",
+  "Tailor this for the role I'm applying to",
   "Highlight impact and results more clearly",
 ];
 
@@ -24,7 +24,7 @@ export default function AiRewriteButton({
   const [instruction, setInstruction] = useState(PRESETS[0]);
   const [loading, setLoading] = useState(false);
   const [proposed, setProposed] = useState<string | null>(null);
-  const [usedAI, setUsedAI] = useState(true);
+  const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function run() {
@@ -45,7 +45,7 @@ export default function AiRewriteButton({
       setError(body.error ?? "Something went wrong.");
       return;
     }
-    setUsedAI(body.usedAI);
+    setNote(body.note ?? null);
     setProposed(body.data);
   }
 
@@ -58,6 +58,7 @@ export default function AiRewriteButton({
     setOpen(false);
     setProposed(null);
     setError(null);
+    setNote(null);
   }
 
   return (
@@ -117,10 +118,9 @@ export default function AiRewriteButton({
               </>
             ) : (
               <>
-                {!usedAI && (
+                {note && (
                   <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
-                    AI isn&apos;t configured for this app, so nothing was changed. Add an
-                    OPENAI_API_KEY to enable rewriting.
+                    {note}
                   </p>
                 )}
                 <p className="mt-4 text-xs font-medium uppercase tracking-wide text-neutral-400">
@@ -136,7 +136,7 @@ export default function AiRewriteButton({
                   <Button variant="outline" size="sm" onClick={close}>
                     Reject
                   </Button>
-                  <Button size="sm" onClick={accept} disabled={!usedAI}>
+                  <Button size="sm" onClick={accept} disabled={proposed === text}>
                     Accept
                   </Button>
                 </div>

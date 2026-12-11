@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { uniqueSlug } from "@/lib/slug";
+import { portfolioLimitError, uniqueSlug } from "@/lib/slug";
 
 export async function POST(
   _req: Request,
@@ -18,6 +18,9 @@ export async function POST(
   if (!original || original.userId !== userId) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
+
+  const limit = await portfolioLimitError(userId);
+  if (limit) return NextResponse.json({ error: limit }, { status: 403 });
 
   const slug = await uniqueSlug(`${original.title}-copy`);
   const copy = await prisma.portfolio.create({

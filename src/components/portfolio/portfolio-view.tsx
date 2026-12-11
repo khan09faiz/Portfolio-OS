@@ -1,4 +1,3 @@
-import { Fragment } from "react";
 import clsx from "clsx";
 import {
   normalizeDesign,
@@ -69,7 +68,10 @@ function Ordered({ ids, render }: { ids: SectionId[]; render: Renderers }) {
   return (
     <>
       {ids.map((id) => (
-        <Fragment key={id}>{render[id]?.()}</Fragment>
+        // `contents` keeps layouts unchanged; the tag lets live-site analytics see which sections were read.
+        <div key={id} data-section={id} className="contents">
+          {render[id]?.()}
+        </div>
       ))}
     </>
   );

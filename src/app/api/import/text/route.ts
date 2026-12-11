@@ -20,6 +20,6 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "That's too much text — trim it down." }, { status: 400 });
   }
 
-  const { usedAI, data } = await extractProfileFromText(text);
-  return NextResponse.json({ profile: data, usedAI });
+  const result = await extractProfileFromText(text);
+  return NextResponse.json(result);
 }

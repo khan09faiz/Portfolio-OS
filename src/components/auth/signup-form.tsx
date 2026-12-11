@@ -7,10 +7,12 @@ import { signIn } from "next-auth/react";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
-import GoogleButton from "@/components/auth/google-button";
+import GoogleButton, { GitHubButton } from "@/components/auth/google-button";
 import ThemeToggle from "@/components/ui/theme-toggle";
+import Logo from "@/components/site/logo";
 
-export default function SignupForm({ googleEnabled }: { googleEnabled: boolean }) {
+export default function SignupForm({ googleEnabled, githubEnabled = false, next = "/dashboard" }: { googleEnabled: boolean; githubEnabled?: boolean; next?: string }) {
+  const oauth = googleEnabled || githubEnabled;
   const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -42,18 +44,22 @@ export default function SignupForm({ googleEnabled }: { googleEnabled: boolean }
       setError("Account created, but login failed. Try logging in.");
       return;
     }
-    router.push("/dashboard");
+    router.push(next);
   }
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center bg-neutral-50 px-6">
+    <div className="relative flex min-h-screen flex-col items-center justify-center bg-neutral-50 px-6 py-24">
+      <Logo className="absolute left-6 top-6" />
       <ThemeToggle className="absolute right-6 top-6" />
       <Card className="w-full max-w-sm p-8">
         <h1 className="text-xl font-semibold text-neutral-900">Create your account</h1>
 
-        {googleEnabled && (
+        {oauth && (
           <div className="mt-6">
-            <GoogleButton />
+            <div className="space-y-2">
+              {googleEnabled && <GoogleButton next={next} />}
+              {githubEnabled && <GitHubButton next={next} />}
+            </div>
             <div className="my-4 flex items-center gap-3 text-xs text-neutral-400">
               <span className="h-px flex-1 bg-neutral-200" />
               OR
@@ -62,7 +68,7 @@ export default function SignupForm({ googleEnabled }: { googleEnabled: boolean }
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className={googleEnabled ? "space-y-4" : "mt-6 space-y-4"}>
+        <form onSubmit={handleSubmit} className={oauth ? "space-y-4" : "mt-6 space-y-4"}>
           <div>
             <Label htmlFor="name">Full name</Label>
             <Input id="name" required value={name} onChange={(e) => setName(e.target.value)} />
@@ -95,11 +101,12 @@ export default function SignupForm({ googleEnabled }: { googleEnabled: boolean }
         </form>
         <p className="mt-6 text-center text-sm text-neutral-600">
           Already have an account?{" "}
-          <Link href="/login" className="font-medium text-neutral-900">
+          <Link href={next === "/dashboard" ? "/login" : `/login?next=${encodeURIComponent(next)}`} className="font-medium text-neutral-900">
             Log in
           </Link>
         </p>
       </Card>
+      <Link href="/" className="mt-6 text-sm text-neutral-500 hover:text-neutral-900">Back to Portfolio OS home</Link>
     </div>
   );
 }
